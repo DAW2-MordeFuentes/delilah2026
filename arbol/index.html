@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>ARBOL NAVIDAD // MOTOR 3D</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" type="text/css" href="estilos.css" />
+</head>
+<body>
+    <div class="ambient-glow" id="ambient-glow"></div>
+    <div class="scanlines"></div>
+    <div class="vignette"></div>
+    <canvas id="canvas"></canvas>
+
+    <header class="top-bar">
+        <div class="brand">
+            <div class="logo-ring">
+                <span class="status-dot"></span>
+            </div>
+            <div>
+                <h1>ARBOL NAVIDAD <span class="badge">3D</span></h1>
+                <p class="subtitle">Motor de partículas 3D · 8 niveles</p>
+            </div>
+        </div>
+
+        <div class="telemetry">
+            <div class="tel-item">
+                <span class="tel-label">NODOS</span>
+                <span id="stat-particles" class="tel-val">0</span>
+            </div>
+            <span class="divider">|</span>
+            <div class="tel-item">
+                <span class="tel-label">MODO</span>
+                <span id="stat-state" class="tel-val">CONTINUO</span>
+            </div>
+            <span class="divider">|</span>
+            <div class="tel-item">
+                <span class="tel-label">FPS</span>
+                <span id="stat-fps" class="tel-val">60</span>
+            </div>
+        </div>
+    </header>
+
+    <div class="hud">
+        <div class="hint" id="hud-hint">
+            Arrastra 360° · Rueda Zoom · Doble clic: Onda · <kbd>ESPACIO</kbd> Turbo
+        </div>
+
+        <div class="controls-wrapper">
+            <div class="controls">
+                <button id="btn-turbo" class="btn btn-special" title="Activar modo Turbo (Espacio)">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+                    <span>Turbo</span>
+                </button>
+
+                <button id="btn-scatter" class="btn" title="Onda expansiva 3D">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49m-8.48-.01a6 6 0 0 1 0-8.49m11.31-2.82a10 10 0 0 1 0 14.14m-14.14 0a10 10 0 0 1 0-14.14"/></svg>
+                    <span>Onda</span>
+                </button>
+
+                <button id="btn-magnet" class="btn" title="Cambiar física del cursor">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/></svg>
+                    <span id="magnet-label">Repeler</span>
+                </button>
+
+                <button id="btn-rotate" class="btn active" title="Órbita automática">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>
+                    <span>Órbita</span>
+                </button>
+
+                <button id="btn-reset" class="btn icon-only" title="Centrar cámara">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+                </button>
+            </div>
+
+            <div class="theme-switcher" role="group" aria-label="Paletas visuales">
+                <button class="theme-dot active" data-theme="navidad" style="--dot: #1ed17e;" title="Esmeralda Navideña"></button>
+                <button class="theme-dot" data-theme="aurora" style="--dot: #38d6e8;" title="Aurora Ártica"></button>
+                <button class="theme-dot" data-theme="fuego" style="--dot: #e8772e;" title="Fuego Dorado"></button>
+                <button class="theme-dot" data-theme="cyber" style="--dot: #e03a8c;" title="Cyberpunk"></button>
+            </div>
+        </div>
+    </div>
+
+    <noscript>Su navegador no soporta Javascript</noscript>
+    <script type="text/javascript" src="escena.js"></script>
+</body>
+</html>
