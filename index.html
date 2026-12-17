@@ -3,74 +3,96 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Reno 3D · Edición Ultra HD</title>
+  <title>RUDOLPH // HYPER-ENGINE 3D</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
   <div class="ambient-glow" id="ambient-glow"></div>
+  <div class="scanlines"></div>
   <div class="vignette"></div>
   <canvas id="canvas"></canvas>
 
-  <!-- Barra superior minimalista -->
+  <audio id="bg-music" src="cancion.m4a" loop preload="auto"></audio>
+  <input type="file" id="audio-file-input" accept="audio/*" hidden />
+
   <header class="top-bar">
     <div class="brand">
-      <span class="status-dot"></span>
+      <div class="logo-ring">
+        <span class="status-dot"></span>
+      </div>
       <div>
-        <h1>RUDOLPH // ULTRA 3D</h1>
-        <p class="subtitle">Nube volumétrica de alta densidad</p>
+        <h1>RUDOLPH <span class="badge">PRO 3D</span><span class="badge mode-67" id="badge-67">EL 67 ACTIVO</span></h1>
+        <p class="subtitle" id="track-title">Sleigh Ride (Indian Christmas Remix)</p>
       </div>
     </div>
 
     <div class="telemetry">
-      <span id="stat-particles">0 PTS</span>
-      <span class="divider">•</span>
-      <span id="stat-fps">60 FPS</span>
+      <div class="tel-item">
+        <span class="tel-label">NODOS</span>
+        <span id="stat-particles" class="tel-val">0</span>
+      </div>
+      <span class="divider">|</span>
+      <div class="tel-item">
+        <span class="tel-label">ESTADO</span>
+        <span id="stat-state" class="tel-val">REPOSO</span>
+      </div>
+      <span class="divider">|</span>
+      <div class="tel-item">
+        <span class="tel-label">FPS</span>
+        <span id="stat-fps" class="tel-val">60</span>
+      </div>
     </div>
   </header>
 
-  <!-- HUD inferior -->
   <div class="hud">
-    <div class="hint">Arrastra para rotar 360° · Rueda para zoom · Doble clic para onda expansiva</div>
+    <div class="hint" id="hud-hint">
+      Arrastra 360° · Rueda Zoom · Doble clic: Onda · <kbd>ESPACIO</kbd> Turbo
+    </div>
 
     <div class="controls-wrapper">
       <div class="controls">
-        <button id="btn-rotate" class="btn active" title="Rotación automática">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>
-          <span>Auto</span>
+        <button id="btn-audio" class="btn btn-music" title="Reproducir / Pausar canción">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+          <span id="audio-label">Play Música</span>
         </button>
 
-        <button id="btn-scatter" class="btn" title="Onda expansiva">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
-          <span>Dispersar</span>
+        <button id="btn-load-audio" class="btn icon-only" title="Cargar archivo .m4a / .mp3">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
         </button>
 
-        <button id="btn-magnet" class="btn" title="Cambiar modo del cursor">
+        <button id="btn-turbo" class="btn btn-special" title="Activar modo Hyperdrive (Espacio)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+          <span>Turbo</span>
+        </button>
+
+        <button id="btn-scatter" class="btn" title="Onda expansiva 3D">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49m-8.48-.01a6 6 0 0 1 0-8.49m11.31-2.82a10 10 0 0 1 0 14.14m-14.14 0a10 10 0 0 1 0-14.14"/></svg>
+          <span>Onda</span>
+        </button>
+
+        <button id="btn-magnet" class="btn" title="Cambiar física del cursor">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/></svg>
           <span id="magnet-label">Repeler</span>
         </button>
 
-        <button id="btn-snow" class="btn active" title="Ventisca y polvo estelar">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M2 12h20M4.93 4.93l14.14 14.14M19.07 4.93L4.93 19.07"/></svg>
-          <span>Nieve</span>
+        <button id="btn-rotate" class="btn active" title="Órbita automática">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>
+          <span>Órbita</span>
         </button>
 
-        <button id="btn-pulse" class="btn active" title="Destellos y energía">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
-          <span>Pulso</span>
-        </button>
-
-        <button id="btn-reset" class="btn" title="Centrar cámara">
+        <button id="btn-reset" class="btn icon-only" title="Centrar cámara">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
         </button>
       </div>
 
-      <div class="theme-switcher" role="group" aria-label="Paleta de colores">
-        <button class="theme-dot active" data-theme="classic" style="--dot: #ff8c38;" title="Clásico Dorado"></button>
-        <button class="theme-dot" data-theme="aurora" style="--dot: #38f2ff;" title="Aurora Boreal"></button>
-        <button class="theme-dot" data-theme="cyber" style="--dot: #ff2e93;" title="Ciber-Neón"></button>
+      <div class="theme-switcher" role="group" aria-label="Paletas visuales">
+        <button class="theme-dot active" data-theme="classic" style="--dot: #e8772e;" title="Fuego Mate"></button>
+        <button class="theme-dot" data-theme="aurora" style="--dot: #38d6e8;" title="Aurora Ártica"></button>
+        <button class="theme-dot" data-theme="cyber" style="--dot: #e03a8c;" title="Cyberpunk"></button>
+        <button class="theme-dot" data-theme="emerald" style="--dot: #1ed17e;" title="Esmeralda"></button>
       </div>
     </div>
   </div>
