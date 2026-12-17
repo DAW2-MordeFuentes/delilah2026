@@ -1,16 +1,25 @@
 const canvas = document.getElementById('canvas');
 const ctx = canvas.getContext('2d', { alpha: false });
 
-const btnRotate = document.getElementById('btn-rotate');
+const bgMusic = document.getElementById('bg-music');
+const audioFileInput = document.getElementById('audio-file-input');
+const trackTitle = document.getElementById('track-title');
+
+const btnAudio = document.getElementById('btn-audio');
+const audioLabel = document.getElementById('audio-label');
+const btnLoadAudio = document.getElementById('btn-load-audio');
+const btnTurbo = document.getElementById('btn-turbo');
 const btnScatter = document.getElementById('btn-scatter');
 const btnMagnet = document.getElementById('btn-magnet');
 const magnetLabel = document.getElementById('magnet-label');
+const btnRotate = document.getElementById('btn-rotate');
 const btnSnow = document.getElementById('btn-snow');
-const btnPulse = document.getElementById('btn-pulse');
 const btnReset = document.getElementById('btn-reset');
 const ambientGlow = document.getElementById('ambient-glow');
 const statParticles = document.getElementById('stat-particles');
+const statState = document.getElementById('stat-state');
 const statFps = document.getElementById('stat-fps');
+const badge67 = document.getElementById('badge-67');
 
 let width = window.innerWidth;
 let height = window.innerHeight;
@@ -26,19 +35,24 @@ function resizeCanvas() {
 }
 resizeCanvas();
 
+// Estado
 let autoRotate = true;
 let snowEnabled = true;
 let pulseEnabled = true;
 let attractMode = false;
+let turboMode = false;
 let currentTheme = 'classic';
+let standBlend = 0; // 0 = 4 patas, 1 = de pie haciendo el 67
+let currentTrackTitle = trackTitle ? trackTitle.textContent : 'Sleigh Ride (Indian Christmas Remix)';
 
 const camera = {
-  rotY: -0.42,
-  rotX: 0.14,
+  rotY: -0.55,
+  rotX: 0.12,
   velY: 0,
   velX: 0,
-  zoom: 1.05,
-  targetZoom: 1.05,
+  zoom: 1.0,
+  targetZoom: 1.0,
+  shake: 0,
   dragging: false,
   lastX: 0,
   lastY: 0,
@@ -51,73 +65,211 @@ let frameCount = 0;
 const mouse = {
   x: -9999,
   y: -9999,
-  radius: 135,
+  normX: 0,
+  normY: 0,
+  radius: 130,
   active: false,
 };
 
 let particles = [];
+let colorBuckets = new Map();
+let renoSnowParticles = [];
 let snowParticles = [];
+let shockwaves = [];
 let noseAnchor = { x: 0, y: 0, z: 0 };
+let unitScale = 1;
 
-// Paletas con tonos profundos (núcleo interior) y tonos brillantes (pelaje exterior)
+// ==========================================
+// AUDIO + BEAT SYNC
+// ==========================================
+let audioCtx = null;
+let analyser = null;
+let freqData = null;
+let bassEnergy = 0;
+let lastBeatTime = 0;
+
+function isMusicPlaying() {
+  return Boolean(bgMusic && !bgMusic.paused);
+}
+
+function initAudioAnalyser() {
+  if (audioCtx) return;
+  const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+  audioCtx = new AudioContextClass();
+  const source = audioCtx.createMediaElementSource(bgMusic);
+  analyser = audioCtx.createAnalyser();
+  analyser.fftSize = 128;
+  analyser.smoothingTimeConstant = 0.8;
+  source.connect(analyser);
+  analyser.connect(audioCtx.destination);
+  freqData = new Uint8Array(analyser.frequencyBinCount);
+}
+
+function updateMusicUI(isPlaying) {
+  btnAudio.classList.toggle('active', isPlaying);
+  audioLabel.textContent = isPlaying ? 'Pausar' : 'Play Música';
+
+  const inNavidad = Boolean(window.NavidadTransition && window.NavidadTransition.isActive());
+  badge67.classList.toggle('visible', isPlaying && !inNavidad);
+  if (!inNavidad) {
+    statState.textContent = isPlaying ? 'DE PIE · 67' : 'REPOSO';
+  } else if (window.NavidadTransition.syncStateLabel) {
+    window.NavidadTransition.syncStateLabel();
+  }
+}
+
+async function toggleMusic() {
+  try {
+    initAudioAnalyser();
+    if (audioCtx.state === 'suspended') {
+      await audioCtx.resume();
+    }
+    if (bgMusic.paused) {
+      await bgMusic.play();
+      updateMusicUI(true);
+    } else {
+      bgMusic.pause();
+      updateMusicUI(false);
+    }
+  } catch (err) {
+    audioFileInput.click();
+  }
+}
+
+btnLoadAudio.addEventListener('click', () => audioFileInput.click());
+
+audioFileInput.addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  bgMusic.src = URL.createObjectURL(file);
+  currentTrackTitle = file.name.replace(/\.[^/.]+$/, '');
+  if (!(window.NavidadTransition && window.NavidadTransition.isActive())) {
+    trackTitle.textContent = currentTrackTitle;
+  }
+  initAudioAnalyser();
+  if (audioCtx.state === 'suspended') await audioCtx.resume();
+  try {
+    await bgMusic.play();
+    updateMusicUI(true);
+  } catch (err) {
+    updateMusicUI(false);
+  }
+});
+
+bgMusic.addEventListener('play', () => updateMusicUI(true));
+bgMusic.addEventListener('pause', () => updateMusicUI(false));
+
+function updateAudioEnergy(now) {
+  const playing = analyser && !bgMusic.paused;
+  if (playing) {
+    analyser.getByteFrequencyData(freqData);
+    let bassSum = 0;
+    for (let i = 0; i < 8; i++) bassSum += freqData[i];
+    bassEnergy = bassSum / (8 * 255);
+
+    if (bassEnergy > 0.72 && now - lastBeatTime > 440) {
+      lastBeatTime = now;
+      shockwaves.push({
+        x: width / 2,
+        y: height / 2 + 80,
+        radius: 30,
+        maxRadius: Math.min(width, height) * 0.4,
+        alpha: 0.35,
+      });
+    }
+  } else {
+    bassEnergy *= 0.9;
+  }
+  return playing;
+}
+
+// ==========================================
+// PALETAS MATE / PROFESIONALES
+// ==========================================
 const THEMES = {
   classic: {
-    bg: '#040610',
-    accent: '#ff8c38',
-    glowCss: 'radial-gradient(circle, rgba(255, 130, 50, 0.2) 0%, rgba(255, 45, 80, 0.08) 42%, transparent 70%)',
-    coreFur: ['#592006', '#782d0b', '#91380e'],
-    fur: ['#b85016', '#d96926', '#f28738', '#ffaa5e', '#9c3e10'],
-    belly: ['#fff0e0', '#ffd8b8', '#f5be93', '#ffffff'],
-    muzzle: ['#fff7ed', '#ffe6cc', '#ffd4ad'],
-    nose: ['#ff1438', '#ff3355', '#ff6680', '#ff002b'],
-    noseFlare: 'rgba(255, 35, 65, 0.55)',
-    antler: ['#fff8e1', '#ffe599', '#ffd166', '#ffffff'],
-    collar: ['#d91428', '#ff2940', '#9e0b1b'],
-    bell: ['#ffd700', '#ffea75', '#ffb703', '#ffffff'],
-    hoof: ['#1f1715', '#382a26', '#4f3c37'],
-    ground: ['#ff9c4a', '#ffd180', '#ff4d6d', '#ffffff'],
-    magic: ['#ffd166', '#ff8c38', '#ffffff'],
-    snow: '#dce8ff',
+    bg: '#050812',
+    accent: '#e8772e',
+    accentGlow: 'rgba(232, 119, 46, 0.28)',
+    lineColor: 'rgba(232, 140, 75, ',
+    glowCss: 'radial-gradient(circle, rgba(232, 119, 46, 0.14) 0%, rgba(200, 40, 65, 0.05) 45%, transparent 70%)',
+    coreFur: ['#451a07', '#5c240b'],
+    fur: ['#914217', '#b55720', '#d46f2b'],
+    belly: ['#decab6', '#c9b097'],
+    muzzle: ['#eadbce', '#d6c0aa'],
+    nose: ['#d91a38', '#f02b48'],
+    noseFlare: 'rgba(220, 30, 55, 0.4)',
+    antler: ['#decba4', '#bfa777'],
+    collar: ['#b01526', '#cf1f32'],
+    bell: ['#d9ad2b', '#e8c454'],
+    hoof: ['#211916', '#332722'],
+    ground: ['#c96828', '#8f4419', '#a6384a'],
+    magic: ['#d99b43', '#c96828'],
+    snow: '#9db1cf',
   },
   aurora: {
-    bg: '#020912',
-    accent: '#38f2ff',
-    glowCss: 'radial-gradient(circle, rgba(56, 242, 255, 0.2) 0%, rgba(120, 80, 255, 0.09) 42%, transparent 70%)',
-    coreFur: ['#0a2540', '#103b66', '#16528c'],
-    fur: ['#1d70b8', '#29a0f5', '#38f2ff', '#72efdd', '#1b5fa3'],
-    belly: ['#e0fbfc', '#caf0f8', '#90e0ef', '#ffffff'],
-    muzzle: ['#ffffff', '#e0fbfc', '#ade8f4'],
-    nose: ['#ff2a85', '#ff5ca8', '#ff85c0'],
-    noseFlare: 'rgba(255, 42, 133, 0.55)',
-    antler: ['#b8fffa', '#80ffdb', '#ffffff', '#72efdd'],
-    collar: ['#6910a8', '#9d4edd', '#480ca8'],
-    bell: ['#80ffdb', '#ffffff', '#48bfe3'],
-    hoof: ['#071930', '#0e294d'],
-    ground: ['#38f2ff', '#80ffdb', '#9d4edd', '#ffffff'],
-    magic: ['#80ffdb', '#38f2ff', '#ffffff'],
-    snow: '#b8f2ff',
+    bg: '#030812',
+    accent: '#38d6e8',
+    accentGlow: 'rgba(56, 214, 232, 0.28)',
+    lineColor: 'rgba(56, 214, 232, ',
+    glowCss: 'radial-gradient(circle, rgba(56, 214, 232, 0.13) 0%, rgba(90, 70, 190, 0.05) 45%, transparent 70%)',
+    coreFur: ['#0c2238', '#133454'],
+    fur: ['#206396', '#2b86bf', '#3aa8d4'],
+    belly: ['#c6dfe3', '#a6c8cf'],
+    muzzle: ['#e0f0f2', '#bdd8de'],
+    nose: ['#d12c74', '#e8438a'],
+    noseFlare: 'rgba(224, 62, 132, 0.4)',
+    antler: ['#b4dedb', '#87bfbb'],
+    collar: ['#5a1c8c', '#772ab5'],
+    bell: ['#78c9ba', '#b8e8df'],
+    hoof: ['#0c1c2e', '#152d4a'],
+    ground: ['#2b86bf', '#5a1c8c', '#38d6e8'],
+    magic: ['#78c9ba', '#38d6e8'],
+    snow: '#95bcc9',
   },
   cyber: {
-    bg: '#080210',
-    accent: '#ff2e93',
-    glowCss: 'radial-gradient(circle, rgba(255, 46, 147, 0.22) 0%, rgba(0, 245, 212, 0.09) 42%, transparent 70%)',
-    coreFur: ['#2b0548', '#440870', '#5e0b99'],
-    fur: ['#7b1fa2', '#c2185b', '#f72585', '#ff4da6', '#9c27b0'],
-    belly: ['#ffe5ec', '#ffc2d1', '#ffb3c6', '#ffffff'],
-    muzzle: ['#fff0f3', '#ffccd5', '#ffd6ff'],
-    nose: ['#00f5d4', '#00bbf9', '#72efdd'],
-    noseFlare: 'rgba(0, 245, 212, 0.58)',
-    antler: ['#00f5d4', '#00bbf9', '#ffffff', '#fee440'],
-    collar: ['#fee440', '#ff9e00', '#ff6d00'],
-    bell: ['#00f5d4', '#ffffff', '#fee440'],
-    hoof: ['#1a0033', '#2e0057'],
-    ground: ['#f72585', '#00f5d4', '#fee440', '#ffffff'],
-    magic: ['#00f5d4', '#fee440', '#ff2e93'],
-    snow: '#f5d0fe',
+    bg: '#080310',
+    accent: '#e03a8c',
+    accentGlow: 'rgba(224, 58, 140, 0.3)',
+    lineColor: 'rgba(224, 58, 140, ',
+    glowCss: 'radial-gradient(circle, rgba(224, 58, 140, 0.14) 0%, rgba(0, 180, 170, 0.05) 45%, transparent 70%)',
+    coreFur: ['#240a36', '#380f54'],
+    fur: ['#70248f', '#a62660', '#cc3578'],
+    belly: ['#dec7ce', '#c4a3af'],
+    muzzle: ['#ebd8de', '#d4b6c1'],
+    nose: ['#18b8a8', '#29cfc0'],
+    noseFlare: 'rgba(41, 207, 192, 0.4)',
+    antler: ['#38bdb0', '#2e9ec4'],
+    collar: ['#c9a928', '#d9851e'],
+    bell: ['#38bdb0', '#c9b33a'],
+    hoof: ['#1c072b', '#2c0d45'],
+    ground: ['#cc3578', '#18b8a8', '#c9a928'],
+    magic: ['#38bdb0', '#e03a8c'],
+    snow: '#bfa6c9',
+  },
+  emerald: {
+    bg: '#030b08',
+    accent: '#1ed17e',
+    accentGlow: 'rgba(30, 209, 126, 0.28)',
+    lineColor: 'rgba(30, 209, 126, ',
+    glowCss: 'radial-gradient(circle, rgba(30, 209, 126, 0.12) 0%, rgba(0, 120, 80, 0.05) 45%, transparent 70%)',
+    coreFur: ['#082618', '#0d3d27'],
+    fur: ['#177348', '#1f945d', '#28b372'],
+    belly: ['#c6e0d4', '#a2c7b5'],
+    muzzle: ['#dcebe4', '#bed6ca'],
+    nose: ['#cfa63a', '#e0932b'],
+    noseFlare: 'rgba(219, 142, 39, 0.4)',
+    antler: ['#d9e8e1', '#8cc9ab'],
+    collar: ['#bd2a4e', '#d64568'],
+    bell: ['#cfa63a', '#e3cb7d'],
+    hoof: ['#061c11', '#0c301e'],
+    ground: ['#1f945d', '#cfa63a', '#28b372'],
+    magic: ['#28b372', '#cfa63a'],
+    snow: '#a3c9b7',
   },
 };
 
-// Caché de sprites pre-renderizados
+// Caché de sprites pre-renderizados (usado por el árbol, Feliz Navidad y morph)
 const spriteCache = new Map();
 function getSprite(color, glow) {
   const key = color + (glow ? '_g' : '_s');
@@ -150,144 +302,6 @@ function getSprite(color, glow) {
 
   spriteCache.set(key, off);
   return off;
-}
-
-class Particle3D {
-  constructor(x, y, z, color, size, glow = false, tag = 'body', legPhase = 0) {
-    this.ox = x;
-    this.oy = y;
-    this.oz = z;
-
-    // Dispersión inicial en vórtice
-    const ang = Math.random() * Math.PI * 2;
-    const rad = 200 + Math.random() * 260;
-    this.dx = Math.cos(ang) * rad;
-    this.dy = (Math.random() - 0.5) * 380;
-    this.dz = Math.sin(ang) * rad;
-
-    this.vx = 0;
-    this.vy = 0;
-    this.vz = 0;
-
-    this.sprite = getSprite(color, glow);
-    this.tag = tag;
-    this.legPhase = legPhase;
-    this.size = glow ? size * 3.1 : size * 2.25;
-    this.phase = Math.random() * Math.PI * 2;
-    this.speed = 0.03 + Math.random() * 0.04;
-
-    // Para partículas de polvo mágico orbital
-    this.orbitAngle = Math.atan2(z, x);
-    this.orbitRadius = Math.hypot(x, z);
-    this.orbitSpeed = (0.008 + Math.random() * 0.012) * (Math.random() < 0.5 ? 1 : -1);
-
-    this.sx = 0;
-    this.sy = 0;
-    this.prevSx = null;
-    this.prevSy = null;
-    this.scale = 1;
-    this.rz = 0;
-  }
-
-  update(cosY, sinY, cosX, sinX, floatY, fov, centerX, centerY, t) {
-    let animX = this.ox;
-    let animY = this.oy;
-    let animZ = this.oz;
-
-    if (this.tag === 'ground') {
-      const dist = Math.hypot(this.ox, this.oz);
-      animY += Math.sin(dist * 0.07 - t * 2.6) * 3.8;
-    } else if (this.tag === 'magic') {
-      // Espiral ascendente mágica alrededor del reno
-      this.orbitAngle += this.orbitSpeed;
-      animX = Math.cos(this.orbitAngle) * this.orbitRadius;
-      animZ = Math.sin(this.orbitAngle) * this.orbitRadius;
-      animY = this.oy + Math.sin(t * 1.4 + this.phase) * 26;
-    } else {
-      animY += floatY;
-      // Sutil movimiento de trote elegante en las patas
-      if (this.tag === 'leg') {
-        const swing = Math.sin(t * 2.4 + this.legPhase);
-        animZ += swing * 6;
-        animY -= Math.max(0, swing) * 4;
-      }
-    }
-
-    const spring = 0.068;
-    const friction = 0.85;
-    this.vx = (this.vx - this.dx * spring) * friction;
-    this.vy = (this.vy - this.dy * spring) * friction;
-    this.vz = (this.vz - this.dz * spring) * friction;
-
-    this.dx += this.vx;
-    this.dy += this.vy;
-    this.dz += this.vz;
-
-    const px = animX + this.dx;
-    const py = animY + this.dy;
-    const pz = animZ + this.dz;
-
-    const x1 = px * cosY - pz * sinY;
-    const z1 = pz * cosY + px * sinY;
-
-    const y2 = py * cosX - z1 * sinX;
-    const z2 = z1 * cosX + py * sinX;
-
-    this.rz = z2;
-    const depth = fov + z2;
-    this.scale = depth > 20 ? fov / depth : 0.01;
-
-    this.prevSx = this.sx || null;
-    this.prevSy = this.sy || null;
-    this.sx = centerX + x1 * this.scale;
-    this.sy = centerY + y2 * this.scale;
-
-    if (mouse.active && !camera.dragging) {
-      const mdx = this.sx - mouse.x;
-      const mdy = this.sy - mouse.y;
-      const distSq = mdx * mdx + mdy * mdy;
-      if (distSq < mouse.radius * mouse.radius && distSq > 0.5) {
-        const dist = Math.sqrt(distSq);
-        const dir = attractMode ? -0.68 : 1;
-        const force = ((mouse.radius - dist) / mouse.radius) * 8.5 * dir;
-        const inv = 1 / dist;
-        this.vx += mdx * inv * force;
-        this.vy += mdy * inv * force;
-        this.vz += (Math.random() - 0.5) * Math.abs(force) * 0.7;
-      }
-    }
-
-    this.phase += this.speed;
-  }
-
-  draw() {
-    if (this.scale <= 0.05) return;
-
-    const twinkle = pulseEnabled ? 0.72 + 0.28 * Math.sin(this.phase) : 0.94;
-    const depthAlpha = Math.max(0.24, Math.min(1, 0.8 + this.rz / -280));
-    const alpha = twinkle * depthAlpha;
-
-    // Estela luminosa en movimientos rápidos
-    if (this.prevSx !== null) {
-      const moveX = this.sx - this.prevSx;
-      const moveY = this.sy - this.prevSy;
-      const speedSq = moveX * moveX + moveY * moveY;
-      if (speedSq > 20 && speedSq < 4200) {
-        ctx.globalAlpha = alpha * 0.25;
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = Math.max(0.7, this.size * this.scale * 0.2);
-        ctx.beginPath();
-        ctx.moveTo(this.prevSx, this.prevSy);
-        ctx.lineTo(this.sx, this.sy);
-        ctx.stroke();
-      }
-    }
-
-    ctx.globalAlpha = alpha;
-    const drawSize = this.size * this.scale;
-    const half = drawSize * 0.5;
-    ctx.drawImage(this.sprite, this.sx - half, this.sy - half, drawSize, drawSize);
-  }
 }
 
 class SnowFlake {
@@ -324,53 +338,73 @@ class SnowFlake {
   }
 }
 
-// Generador volumétrico: combina relleno interior macizo + capa exterior luminosa
-function addVolumetricEllipsoid(
-  cx, cy, cz, rx, ry, rz,
-  count, outerColors, innerColors,
-  sizeRange, glow = false, shellRatio = 0.52, tag = 'body'
-) {
+class Particle3D {
+  constructor(x, y, z, color, size, tag = 'body', phaseOffset = 0, side = 0) {
+    this.ox = x;
+    this.oy = y;
+    this.oz = z;
+
+    this.wx = x;
+    this.wy = y;
+    this.wz = z;
+
+    this.dx = (Math.random() - 0.5) * 180;
+    this.dy = (Math.random() - 0.5) * 180;
+    this.dz = (Math.random() - 0.5) * 180;
+
+    this.vx = 0;
+    this.vy = 0;
+    this.vz = 0;
+
+    this.color = color;
+    this.size = size;
+    this.tag = tag;
+    this.phaseOffset = phaseOffset;
+    this.side = side;
+
+    this.orbitAngle = Math.atan2(z, x);
+    this.orbitRadius = Math.hypot(x, z);
+    this.orbitSpeed = (0.012 + Math.random() * 0.01) * (Math.random() < 0.5 ? 1 : -1);
+    this.phase = Math.random() * Math.PI * 2;
+
+    this.sx = 0;
+    this.sy = 0;
+    this.scale = 1;
+    this.visible = true;
+  }
+}
+
+function addEllipsoid(cx, cy, cz, rx, ry, rz, count, outerColors, innerColors, size, shellRatio = 0.65, tag = 'body', phaseOffset = 0, side = 0) {
   for (let i = 0; i < count; i++) {
     const theta = Math.random() * Math.PI * 2;
     const phi = Math.acos(2.0 * Math.random() - 1.0);
     const isShell = Math.random() < shellRatio;
-
-    // Relleno uniforme por todo el volumen (cbrt) o superficie con grosor de pelaje
-    const r = isShell
-      ? 0.86 + Math.random() * 0.16
-      : Math.cbrt(Math.random()) * 0.88;
+    const r = isShell ? 0.9 + Math.random() * 0.12 : Math.cbrt(Math.random()) * 0.85;
 
     const x = cx + r * rx * Math.sin(phi) * Math.cos(theta);
     const y = cy + r * ry * Math.sin(phi) * Math.sin(theta);
     const z = cz + r * rz * Math.cos(phi);
 
     const palette = isShell || !innerColors ? outerColors : innerColors;
-    const color = palette[Math.floor(Math.random() * palette.length)];
-    const size = (sizeRange[0] + Math.random() * (sizeRange[1] - sizeRange[0])) * (isShell ? 1 : 1.15);
-    particles.push(new Particle3D(x, y, z, color, size, isShell ? glow : false, tag));
+    const color = palette[(Math.random() * palette.length) | 0];
+    particles.push(new Particle3D(x, y, z, color, size, tag, phaseOffset, side));
   }
 }
 
-function addVolumetricLimb(
-  x1, y1, z1, x2, y2, z2, r1, r2,
-  count, outerColors, innerColors,
-  sizeRange, glow = false, tag = 'body', legPhase = 0
-) {
+function addLimb(x1, y1, z1, x2, y2, z2, r1, r2, count, outerColors, innerColors, size, tag = 'body', phaseOffset = 0, side = 0) {
   for (let i = 0; i < count; i++) {
     const t = Math.random();
     const ang = Math.random() * Math.PI * 2;
     const radius = r1 + (r2 - r1) * t;
-    const isShell = Math.random() < 0.55;
-    const rad = (isShell ? 0.78 + 0.24 * Math.random() : Math.sqrt(Math.random()) * 0.82) * radius;
+    const rad = (0.65 + 0.35 * Math.random()) * radius;
 
     const x = x1 + (x2 - x1) * t + Math.cos(ang) * rad;
     const y = y1 + (y2 - y1) * t;
     const z = z1 + (z2 - z1) * t + Math.sin(ang) * rad;
 
-    const palette = isShell || !innerColors ? outerColors : innerColors;
-    const color = palette[Math.floor(Math.random() * palette.length)];
-    const size = sizeRange[0] + Math.random() * (sizeRange[1] - sizeRange[0]);
-    particles.push(new Particle3D(x, y, z, color, size, isShell ? glow : false, tag, legPhase));
+    const palette = Math.random() < 0.7 || !innerColors ? outerColors : innerColors;
+    const color = palette[(Math.random() * palette.length) | 0];
+    particles.push(new Particle3D(x, y, z, color, size, tag, phaseOffset, side));
   }
 }
 
@@ -378,154 +412,110 @@ function addAntlerBranch(points, baseRadius, countPerSeg, colors) {
   for (let s = 0; s < points.length - 1; s++) {
     const [x1, y1, z1] = points[s];
     const [x2, y2, z2] = points[s + 1];
-    const rStart = baseRadius * (1 - s * 0.2);
-    const rEnd = baseRadius * (1 - (s + 1) * 0.2);
-    addVolumetricLimb(x1, y1, z1, x2, y2, z2, rStart, rEnd, countPerSeg, colors, colors, [1.5, 2.7], true);
+    addLimb(x1, y1, z1, x2, y2, z2, baseRadius * (1 - s * 0.2), baseRadius * (1 - (s + 1) * 0.2), countPerSeg, colors, colors, 2.3, 'head');
   }
 }
 
 function buildReindeer() {
   particles = [];
+  colorBuckets.clear();
   const pal = THEMES[currentTheme];
-  const s = Math.min(width, height) / 740;
+  const s = Math.min(width, height) / 720;
+  unitScale = s;
 
-  // 1. TORSO VOLUMÉTRICO DENSO (núcleo macizo + pelaje + pecho + ancas + lomo)
-  // Cuerpo central
-  addVolumetricEllipsoid(0, 72 * s, -22 * s, 48 * s, 46 * s, 76 * s, 1150, pal.fur, pal.coreFur, [1.5, 2.5], false, 0.48);
-  // Pecho delantero musculoso y esponjoso
-  addVolumetricEllipsoid(0, 68 * s, 32 * s, 40 * s, 42 * s, 36 * s, 420, pal.belly, pal.fur, [1.5, 2.6], true, 0.55);
-  // Ancas traseras redondeadas
-  addVolumetricEllipsoid(0, 66 * s, -72 * s, 42 * s, 40 * s, 34 * s, 380, pal.fur, pal.coreFur, [1.5, 2.4], false, 0.5);
-  // Vientre claro
-  addVolumetricEllipsoid(0, 96 * s, -16 * s, 34 * s, 22 * s, 58 * s, 320, pal.belly, pal.fur, [1.4, 2.2], false, 0.55);
-  // Cola esponjosa levantada
-  addVolumetricEllipsoid(0, 44 * s, -100 * s, 15 * s, 18 * s, 17 * s, 140, pal.muzzle, pal.belly, [1.5, 2.6], true, 0.65);
+  // Cuerpo
+  addEllipsoid(0, 72 * s, -22 * s, 49 * s, 47 * s, 78 * s, 680, pal.fur, pal.coreFur, 2.6, 0.6);
+  addEllipsoid(0, 68 * s, 34 * s, 41 * s, 43 * s, 37 * s, 260, pal.belly, pal.fur, 2.6, 0.65);
+  addEllipsoid(0, 66 * s, -74 * s, 43 * s, 41 * s, 35 * s, 220, pal.fur, pal.coreFur, 2.5, 0.6);
+  addEllipsoid(0, 97 * s, -16 * s, 35 * s, 23 * s, 60 * s, 160, pal.belly, pal.fur, 2.4, 0.65);
+  addEllipsoid(0, 42 * s, -103 * s, 16 * s, 19 * s, 18 * s, 85, pal.muzzle, pal.belly, 2.5, 0.7, 'tail');
 
-  // 2. CUATRO PATAS ARTICULADAS CON MUSLOS, CANILLAS Y PEZUÑAS
+  // Patas delanteras (front_leg) y traseras (back_leg)
   const legs = [
-    // [xTop, yTop, zTop, xKnee, yKnee, zKnee, xHoof, yHoof, zHoof, phase]
-    [-25 * s, 96 * s, 24 * s, -26 * s, 140 * s, 30 * s, -26 * s, 182 * s, 26 * s, 0],
-    [25 * s, 96 * s, 24 * s, 26 * s, 140 * s, 30 * s, 26 * s, 182 * s, 26 * s, Math.PI],
-    [-26 * s, 94 * s, -64 * s, -29 * s, 140 * s, -74 * s, -27 * s, 182 * s, -66 * s, Math.PI],
-    [26 * s, 94 * s, -64 * s, 29 * s, 140 * s, -74 * s, 27 * s, 182 * s, -66 * s, 0],
+    [-25 * s, 96 * s, 24 * s, -26 * s, 140 * s, 32 * s, -26 * s, 182 * s, 26 * s, 0, 'front_leg', -1],
+    [25 * s, 96 * s, 24 * s, 26 * s, 140 * s, 32 * s, 26 * s, 182 * s, 26 * s, 0.7, 'front_leg', 1],
+    [-26 * s, 94 * s, -64 * s, -29 * s, 140 * s, -76 * s, -27 * s, 182 * s, -66 * s, Math.PI, 'back_leg', -1],
+    [26 * s, 94 * s, -64 * s, 29 * s, 140 * s, -76 * s, 27 * s, 182 * s, -66 * s, Math.PI + 0.7, 'back_leg', 1],
   ];
-  for (const [x1, y1, z1, xk, yk, zk, x2, y2, z2, ph] of legs) {
-    // Parte superior (muslo/hombro)
-    addVolumetricLimb(x1, y1, z1, xk, yk, zk, 15 * s, 10 * s, 130, pal.fur, pal.coreFur, [1.4, 2.2], false, 'leg', ph);
-    // Parte inferior (caña)
-    addVolumetricLimb(xk, yk, zk, x2, y2, z2, 9.5 * s, 7 * s, 110, pal.fur, pal.coreFur, [1.3, 2.1], false, 'leg', ph);
-    // Pezuña sólida
-    addVolumetricEllipsoid(x2, y2 + 5 * s, z2 + 3 * s, 9 * s, 7 * s, 11 * s, 65, pal.hoof, pal.hoof, [1.3, 2.1], false, 0.7, 'leg');
+  for (const [x1, y1, z1, xk, yk, zk, x2, y2, z2, ph, tag, side] of legs) {
+    addLimb(x1, y1, z1, xk, yk, zk, 15.5 * s, 10.5 * s, 95, pal.fur, pal.coreFur, 2.4, tag, ph, side);
+    addLimb(xk, yk, zk, x2, y2, z2, 9.8 * s, 7.2 * s, 80, pal.fur, pal.coreFur, 2.3, tag, ph, side);
+    addEllipsoid(x2, y2 + 5 * s, z2 + 3 * s, 9.5 * s, 7 * s, 11.5 * s, 40, pal.hoof, pal.hoof, 2.4, 0.75, tag, ph, side);
   }
 
-  // 3. CUELLO ERGUIDO Y COLLAR FESTIVO CON CASCABEL 3D
-  addVolumetricLimb(0, 48 * s, 34 * s, 0, -16 * s, 48 * s, 36 * s, 27 * s, 520, pal.fur, pal.coreFur, [1.5, 2.4], false);
-  // Collar rojo/neón grueso
-  addVolumetricEllipsoid(0, 22 * s, 43 * s, 36 * s, 9 * s, 36 * s, 240, pal.collar, pal.collar, [1.7, 2.8], true, 0.78);
-  // Cascabel dorado brillante con halo
-  addVolumetricEllipsoid(0, 38 * s, 77 * s, 12 * s, 12 * s, 12 * s, 120, pal.bell, pal.bell, [1.9, 3.3], true, 0.7);
+  // Cuello, collar y cascabel
+  addLimb(0, 48 * s, 34 * s, 0, -16 * s, 48 * s, 37 * s, 28 * s, 290, pal.fur, pal.coreFur, 2.5, 'head');
+  addEllipsoid(0, 22 * s, 43 * s, 37 * s, 9.5 * s, 37 * s, 140, pal.collar, pal.collar, 2.7, 0.85, 'head');
+  addEllipsoid(0, 39 * s, 78 * s, 12.5 * s, 12.5 * s, 12.5 * s, 75, pal.bell, pal.bell, 2.9, 0.8, 'head');
 
-  // 4. CABEZA ESCULPIDA, OREJAS Y MEJILLAS
-  addVolumetricEllipsoid(0, -50 * s, 53 * s, 48 * s, 52 * s, 46 * s, 1050, pal.fur, pal.coreFur, [1.5, 2.6], false, 0.52);
-  // Frente y mejillas suaves
-  addVolumetricEllipsoid(-24 * s, -36 * s, 74 * s, 18 * s, 16 * s, 16 * s, 95, pal.belly, pal.fur, [1.4, 2.2], true, 0.6);
-  addVolumetricEllipsoid(24 * s, -36 * s, 74 * s, 18 * s, 16 * s, 16 * s, 95, pal.belly, pal.fur, [1.4, 2.2], true, 0.6);
+  // Cabeza y orejas
+  addEllipsoid(0, -50 * s, 53 * s, 49 * s, 53 * s, 47 * s, 580, pal.fur, pal.coreFur, 2.6, 0.65, 'head');
+  addEllipsoid(-24 * s, -36 * s, 75 * s, 18 * s, 16 * s, 16 * s, 55, pal.belly, pal.fur, 2.4, 0.7, 'head');
+  addEllipsoid(24 * s, -36 * s, 75 * s, 18 * s, 16 * s, 16 * s, 55, pal.belly, pal.fur, 2.4, 0.7, 'head');
 
-  // Orejas expresivas con interior iluminado
   for (const side of [-1, 1]) {
-    addVolumetricEllipsoid(side * 55 * s, -78 * s, 42 * s, 25 * s, 11 * s, 10 * s, 110, pal.fur, pal.coreFur, [1.4, 2.2], false, 0.65);
-    addVolumetricEllipsoid(side * 55 * s, -78 * s, 46 * s, 16 * s, 6 * s, 5 * s, 55, pal.muzzle, pal.muzzle, [1.4, 2.1], true, 0.7);
+    addEllipsoid(side * 56 * s, -78 * s, 42 * s, 26 * s, 11.5 * s, 10.5 * s, 65, pal.fur, pal.coreFur, 2.3, 0.7, 'head');
+    addEllipsoid(side * 56 * s, -78 * s, 46 * s, 16.5 * s, 6 * s, 5 * s, 35, pal.muzzle, pal.muzzle, 2.2, 0.75, 'head');
   }
 
-  // 5. HOCICO CREMOSO Y NARIZ DE RUDOLPH ULTRA-BRILLANTE
-  addVolumetricEllipsoid(0, -24 * s, 88 * s, 30 * s, 21 * s, 24 * s, 390, pal.muzzle, pal.belly, [1.5, 2.5], true, 0.55);
-  addVolumetricEllipsoid(0, -31 * s, 110 * s, 14.5 * s, 11.5 * s, 12.5 * s, 220, pal.nose, pal.nose, [2.0, 3.6], true, 0.6);
-  noseAnchor = { x: 0, y: -31 * s, z: 112 * s };
+  // Hocico y nariz
+  addEllipsoid(0, -24 * s, 89 * s, 31 * s, 21.5 * s, 24.5 * s, 200, pal.muzzle, pal.belly, 2.5, 0.7, 'head');
+  addEllipsoid(0, -31 * s, 111 * s, 15 * s, 12 * s, 13 * s, 110, pal.nose, pal.nose, 3.1, 0.7, 'head');
+  noseAnchor = { x: 0, y: -31 * s, z: 113 * s };
 
-  // 6. OJOS EXPRESIVOS Y CEJAS
+  // Ojos
   for (const side of [-1, 1]) {
-    addVolumetricEllipsoid(side * 21 * s, -57 * s, 90 * s, 6.5 * s, 8.5 * s, 5.5 * s, 55, ['#ffffff', '#e0f7ff'], ['#ffffff'], [1.7, 2.8], true, 0.7);
-    addVolumetricEllipsoid(side * 21 * s, -71 * s, 87 * s, 11 * s, 3.5 * s, 4 * s, 32, pal.muzzle, pal.muzzle, [1.4, 2.1], true, 0.7);
+    addEllipsoid(side * 21 * s, -57 * s, 91 * s, 6.8 * s, 8.8 * s, 5.5 * s, 32, ['#edf5ff'], ['#d0e4f7'], 2.6, 0.85, 'head');
+    addEllipsoid(side * 21 * s, -72 * s, 88 * s, 11.5 * s, 3.5 * s, 4 * s, 18, pal.muzzle, pal.muzzle, 2.2, 0.8, 'head');
   }
 
-  // 7. CORNAMENTA MAJESTUOSA DE 4 PUNTAS POR LADO
+  // Astas
   for (const side of [-1, 1]) {
-    // Tronco principal
-    addAntlerBranch(
-      [
-        [side * 18 * s, -94 * s, 46 * s],
-        [side * 35 * s, -138 * s, 40 * s],
-        [side * 48 * s, -184 * s, 31 * s],
-        [side * 38 * s, -220 * s, 22 * s],
-      ],
-      6.2 * s,
-      85,
-      pal.antler
-    );
-    // Punta frontal baja
-    addAntlerBranch(
-      [
-        [side * 27 * s, -118 * s, 43 * s],
-        [side * 44 * s, -132 * s, 70 * s],
-        [side * 34 * s, -152 * s, 86 * s],
-      ],
-      4.5 * s,
-      55,
-      pal.antler
-    );
-    // Punta lateral media
-    addAntlerBranch(
-      [
-        [side * 38 * s, -150 * s, 37 * s],
-        [side * 72 * s, -168 * s, 33 * s],
-        [side * 86 * s, -194 * s, 26 * s],
-      ],
-      4.3 * s,
-      55,
-      pal.antler
-    );
-    // Punta trasera alta
-    addAntlerBranch(
-      [
-        [side * 45 * s, -174 * s, 33 * s],
-        [side * 62 * s, -202 * s, 16 * s],
-      ],
-      3.6 * s,
-      42,
-      pal.antler
-    );
+    addAntlerBranch([[side * 18 * s, -94 * s, 46 * s], [side * 35 * s, -138 * s, 40 * s], [side * 48 * s, -184 * s, 31 * s], [side * 38 * s, -222 * s, 22 * s]], 6.4 * s, 45, pal.antler);
+    addAntlerBranch([[side * 27 * s, -118 * s, 43 * s], [side * 44 * s, -132 * s, 70 * s], [side * 34 * s, -152 * s, 86 * s]], 4.6 * s, 28, pal.antler);
+    addAntlerBranch([[side * 38 * s, -150 * s, 37 * s], [side * 72 * s, -168 * s, 33 * s], [side * 86 * s, -196 * s, 26 * s]], 4.4 * s, 28, pal.antler);
+    addAntlerBranch([[side * 45 * s, -174 * s, 33 * s], [side * 62 * s, -204 * s, 16 * s]], 3.8 * s, 24, pal.antler);
   }
 
-  // 8. PLATAFORMA DE ENERGÍA Y ONDAS CONCÉNTRICAS EN EL SUELO
-  const groundCount = 680;
+  // Suelo
+  const groundCount = 340;
   for (let i = 0; i < groundCount; i++) {
     const ring = i % 4;
-    const radius = (85 + ring * 34 + Math.random() * 10) * s;
-    const angle = (i / groundCount) * Math.PI * 2 * 5 + Math.random() * 0.25;
-    const gx = Math.cos(angle) * radius;
-    const gz = Math.sin(angle) * radius - 18 * s;
-    const gy = 192 * s;
-    const color = pal.ground[i % pal.ground.length];
-    particles.push(new Particle3D(gx, gy, gz, color, 1.55, true, 'ground'));
+    const radius = (82 + ring * 36 + Math.random() * 8) * s;
+    const angle = (i / groundCount) * Math.PI * 2 * 5;
+    particles.push(new Particle3D(Math.cos(angle) * radius, 192 * s, Math.sin(angle) * radius - 18 * s, pal.ground[i % pal.ground.length], 2.2, 'ground'));
   }
 
-  // 9. ESPIRAL DE POLVO ESTELAR FLOTANDO ALREDEDOR DEL RENO
-  const magicCount = 260;
+  // Espiral mágica
+  const magicCount = 90;
   for (let i = 0; i < magicCount; i++) {
     const t = i / magicCount;
-    const angle = t * Math.PI * 6;
-    const radius = (115 + Math.sin(t * Math.PI) * 55 + (Math.random() - 0.5) * 30) * s;
-    const mx = Math.cos(angle) * radius;
-    const mz = Math.sin(angle) * radius - 15 * s;
-    const my = (175 - t * 380) * s;
-    const color = pal.magic[i % pal.magic.length];
-    particles.push(new Particle3D(mx, my, mz, color, 1.7 + Math.random() * 1.1, true, 'magic'));
+    const angle = t * Math.PI * 7;
+    const radius = (118 + Math.sin(t * Math.PI) * 52) * s;
+    particles.push(new Particle3D(Math.cos(angle) * radius, (180 - t * 395) * s, Math.sin(angle) * radius - 15 * s, pal.magic[i % pal.magic.length], 2.5, 'magic'));
   }
 
-  statParticles.textContent = `${particles.length.toLocaleString('es-ES')} PTS`;
+  for (const pt of particles) {
+    if (!colorBuckets.has(pt.color)) colorBuckets.set(pt.color, []);
+    colorBuckets.get(pt.color).push(pt);
+  }
+
+  statParticles.textContent = particles.length.toLocaleString('es-ES');
 }
 
 function buildSnow() {
+  renoSnowParticles = [];
+  for (let i = 0; i < 90; i++) {
+    renoSnowParticles.push({
+      x: Math.random() * width,
+      y: Math.random() * height,
+      size: 1.5 + Math.random() * 2.2,
+      vy: 0.7 + Math.random() * 1.4,
+      vx: (Math.random() - 0.5) * 0.5,
+      phase: Math.random() * Math.PI * 2,
+    });
+  }
+
   snowParticles = [];
   const pal = THEMES[currentTheme];
   const snowSprite = getSprite(pal.snow, true);
@@ -535,33 +525,57 @@ function buildSnow() {
   }
 }
 
-function scatterParticles() {
+function drawShockwaves(pal) {
+  for (let i = shockwaves.length - 1; i >= 0; i--) {
+    const sw = shockwaves[i];
+    sw.radius += 22;
+    sw.alpha *= 0.93;
+    if (sw.alpha < 0.03 || sw.radius > sw.maxRadius) {
+      shockwaves.splice(i, 1);
+      continue;
+    }
+    ctx.strokeStyle = pal.lineColor + sw.alpha.toFixed(2) + ')';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(sw.x, sw.y, sw.radius, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+}
+
+function triggerShockwave(cx = width / 2, cy = height / 2) {
+  camera.shake = 8;
+  shockwaves.push({ x: cx, y: cy, radius: 10, maxRadius: Math.max(width, height) * 0.55, alpha: 0.65 });
   if (window.NavidadTransition && window.NavidadTransition.isActive()) {
     window.NavidadTransition.scatter();
     return;
   }
-  for (const pt of particles) {
-    const theta = Math.random() * Math.PI * 2;
-    const phi = Math.acos(2 * Math.random() - 1);
-    const force = (pt.tag === 'ground' ? 9 : 18) + Math.random() * 28;
-    pt.vx += Math.sin(phi) * Math.cos(theta) * force;
-    pt.vy += Math.sin(phi) * Math.sin(theta) * force;
-    pt.vz += Math.cos(phi) * force;
+  for (let i = 0; i < particles.length; i++) {
+    const pt = particles[i];
+    const force = (pt.tag === 'ground' ? 8 : 16) + Math.random() * 20;
+    pt.vx += (Math.random() - 0.5) * force * 2;
+    pt.vy += (Math.random() - 0.5) * force * 2;
+    pt.vz += (Math.random() - 0.5) * force * 2;
   }
 }
 
-function applyTheme(themeKey) {
-  currentTheme = themeKey;
-  const pal = THEMES[themeKey];
-  document.documentElement.style.setProperty('--accent', pal.accent);
-  ambientGlow.style.background = pal.glowCss;
+function toggleTurbo() {
+  turboMode = !turboMode;
+  btnTurbo.classList.toggle('active', turboMode);
+  if (turboMode) camera.shake = 5;
+}
 
+function applyTheme(themeKey) {
+  const pal = THEMES[themeKey] || THEMES.classic;
+  currentTheme = THEMES[themeKey] ? themeKey : 'classic';
+  document.documentElement.style.setProperty('--accent', pal.accent);
+  document.documentElement.style.setProperty('--accent-glow', pal.accentGlow);
+  ambientGlow.style.background = pal.glowCss;
   document.querySelectorAll('.theme-dot').forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.theme === themeKey);
+    btn.classList.toggle('active', btn.dataset.theme === currentTheme);
   });
 
   if (window.NavidadTransition && window.NavidadTransition.isActive()) {
-    window.NavidadTransition.applyTheme(themeKey);
+    window.NavidadTransition.applyTheme(currentTheme);
     buildSnow();
     return;
   }
@@ -571,18 +585,23 @@ function applyTheme(themeKey) {
 }
 
 function animate(now) {
+  const playing = updateAudioEnergy(now);
+
   if (window.NavidadTransition && window.NavidadTransition.isActive()) {
     window.NavidadTransition.renderFrame(now);
     requestAnimationFrame(animate);
     return;
   }
+
   frameCount++;
   if (now - lastFrameTime >= 500) {
-    const fps = Math.round((frameCount * 1000) / (now - lastFrameTime));
-    statFps.textContent = `${fps} FPS`;
+    statFps.textContent = `${Math.round((frameCount * 1000) / (now - lastFrameTime))}`;
     frameCount = 0;
     lastFrameTime = now;
   }
+
+  const targetStand = playing ? 1 : 0;
+  standBlend += (targetStand - standBlend) * 0.08;
 
   const pal = THEMES[currentTheme];
   ctx.globalCompositeOperation = 'source-over';
@@ -590,68 +609,219 @@ function animate(now) {
   ctx.fillStyle = pal.bg;
   ctx.fillRect(0, 0, width, height);
 
-  time += 0.022;
+  const speedMult = (turboMode ? 2.0 : 1) + bassEnergy * 0.35;
+  time += 0.026 * speedMult;
 
   if (!camera.dragging) {
     camera.rotY += camera.velY;
     camera.rotX += camera.velX;
-    camera.velY *= 0.93;
-    camera.velX *= 0.93;
-
+    camera.velY *= 0.92;
+    camera.velX *= 0.92;
     if (autoRotate && Math.abs(camera.velY) < 0.002) {
-      camera.rotY += 0.0085;
+      camera.rotY += 0.008 * speedMult;
     }
   }
   camera.rotX = Math.max(-0.65, Math.min(0.65, camera.rotX));
   camera.zoom += (camera.targetZoom - camera.zoom) * 0.1;
 
-  const wobbleX = camera.rotX + Math.sin(time * 0.55) * 0.035;
-  const floatY = Math.cos(time * 1.1) * 6.5;
+  let shakeX = 0;
+  let shakeY = 0;
+  if (camera.shake > 0.1) {
+    shakeX = (Math.random() - 0.5) * camera.shake;
+    shakeY = (Math.random() - 0.5) * camera.shake;
+    camera.shake *= 0.86;
+  }
 
+  const gaitSpeed = turboMode ? 7.0 : 3.6;
+  const floatY = Math.sin(time * gaitSpeed * 0.5) * (turboMode ? 9 : 5);
   const cosY = Math.cos(camera.rotY);
   const sinY = Math.sin(camera.rotY);
-  const cosX = Math.cos(wobbleX);
-  const sinX = Math.sin(wobbleX);
+  const cosX = Math.cos(camera.rotX);
+  const sinX = Math.sin(camera.rotX);
+  // Aleja un poco la cámara al levantarse para que quepan las astas
+  const fov = 600 * (camera.zoom - standBlend * 0.14 + bassEnergy * 0.03);
+  const centerX = width * 0.5 + shakeX;
+  const centerY = height * 0.5 + (standBlend * 42 * unitScale) + shakeY;
 
-  const fov = 620 * camera.zoom;
-  const centerX = width / 2;
-  const centerY = height / 2 - 12;
+  // ==========================================
+  // POSE DE PIE + 67 (ÁNGULO POSITIVO = CABEZA ARRIBA)
+  // ==========================================
+  const beatPhase = time * 7.2;
+  const beatSin = Math.sin(beatPhase);
+  const hipBounce = Math.abs(beatSin) * 10 * unitScale * standBlend;
+  const swayX = Math.sin(beatPhase * 0.5) * 8 * unitScale * standBlend;
+  const pivotY = 98 * unitScale;
+  const pivotZ = -60 * unitScale;
+  // POSITIVO para que +Z (cabeza/pecho) suba hacia -Y (arriba)
+  const rearAngle = 1.15 * standBlend;
+  const cosR = Math.cos(rearAngle);
+  const sinR = Math.sin(rearAngle);
 
-  // Renderizado aditivo global (nieve + 7.500 partículas 3D)
-  ctx.globalCompositeOperation = 'lighter';
+  // Posición exacta del hombro rotado para que las patas delanteras queden PEGADAS
+  const shOrigY = 96 * unitScale - pivotY;
+  const shOrigZ = 24 * unitScale - pivotZ;
+  const shRotY = pivotY + (shOrigY * cosR - shOrigZ * sinR) - hipBounce;
+  const shRotZ = pivotZ + (shOrigY * sinR + shOrigZ * cosR);
 
+  // Nieve
   if (snowEnabled) {
-    for (let i = 0; i < snowParticles.length; i++) {
-      snowParticles[i].update();
-      snowParticles[i].draw();
+    ctx.fillStyle = pal.snow;
+    for (let i = 0; i < renoSnowParticles.length; i++) {
+      const sf = renoSnowParticles[i];
+      sf.y += sf.vy * (turboMode ? 3.5 : 1);
+      sf.x += sf.vx + Math.sin(time + sf.phase) * 0.35;
+      if (sf.y > height) { sf.y = -4; sf.x = Math.random() * width; }
+      if (sf.x < 0) sf.x = width;
+      if (sf.x > width) sf.x = 0;
+      ctx.fillRect(sf.x, sf.y, sf.size, sf.size);
     }
   }
 
+  const mouseRadSq = mouse.radius * mouse.radius;
+  const canMouse = mouse.active && !camera.dragging;
+
   for (let i = 0; i < particles.length; i++) {
     const pt = particles[i];
-    pt.update(cosY, sinY, cosX, sinX, floatY, fov, centerX, centerY, time);
-    pt.draw();
+    let ax = pt.ox;
+    let ay = pt.oy;
+    let az = pt.oz;
+
+    if (pt.tag === 'ground') {
+      ay += Math.sin((pt.ox * 0.05) - time * 2.5) * (2.5 + bassEnergy * 6);
+    } else if (pt.tag === 'magic') {
+      pt.orbitAngle += pt.orbitSpeed * (turboMode ? 2.1 : 1 + bassEnergy);
+      ax = Math.cos(pt.orbitAngle) * pt.orbitRadius;
+      az = Math.sin(pt.orbitAngle) * pt.orbitRadius;
+      ay = pt.oy + Math.sin(time * 1.6 + pt.phase) * 20;
+    } else if (standBlend > 0.01) {
+      if (pt.tag === 'back_leg') {
+        // Patas traseras firmes en el suelo
+        ay += hipBounce * 0.2;
+      } else if (pt.tag === 'front_leg') {
+        // Patas delanteras pegadas al hombro y haciendo el gesto 67 hacia adelante
+        const armDir = pt.side < 0 ? 1 : -1;
+        const gesture = beatSin * armDir * 24 * unitScale * standBlend;
+        const legLen = Math.max(0, ay - 96 * unitScale);
+        const legThicknessZ = az - 24 * unitScale;
+
+        const targetY = shRotY + gesture * (legLen / (86 * unitScale + 1)) + legThicknessZ * 0.5;
+        const targetZ = shRotZ + legLen * 0.92;
+
+        ay = ay + (targetY - ay) * standBlend;
+        az = az + (targetZ - az) * standBlend;
+        ax += pt.side * 10 * unitScale * standBlend + swayX;
+      } else {
+        // Torso, cabeza, astas y cola levantados hacia ARRIBA
+        const ry = ay - pivotY;
+        const rz = az - pivotZ;
+        ay = pivotY + (ry * cosR - rz * sinR) - hipBounce;
+        az = pivotZ + (ry * sinR + rz * cosR);
+        ax += swayX;
+
+        if (pt.tag === 'head') {
+          ax += Math.sin(beatPhase * 0.5) * 7 * unitScale * standBlend;
+        } else if (pt.tag === 'tail') {
+          ax += Math.sin(beatPhase * 2) * 8 * unitScale * standBlend;
+        }
+      }
+    } else {
+      ay += floatY;
+      if (pt.tag === 'front_leg' || pt.tag === 'back_leg') {
+        az += Math.sin(time * gaitSpeed + pt.phaseOffset) * (turboMode ? 14 : 7);
+        ay -= Math.max(0, Math.cos(time * gaitSpeed + pt.phaseOffset)) * (turboMode ? 12 : 5);
+      } else if (pt.tag === 'head') {
+        ax += mouse.normX * 7;
+        ay += mouse.normY * 5;
+      } else if (pt.tag === 'tail') {
+        ax += Math.sin(time * 6) * 5;
+      }
+    }
+
+    pt.vx = (pt.vx - pt.dx * 0.08) * 0.82;
+    pt.vy = (pt.vy - pt.dy * 0.08) * 0.82;
+    pt.vz = (pt.vz - pt.dz * 0.08) * 0.82;
+    pt.dx += pt.vx;
+    pt.dy += pt.vy;
+    pt.dz += pt.vz;
+
+    const px = ax + pt.dx;
+    const py = ay + pt.dy;
+    const pz = az + pt.dz;
+    pt.wx = px;
+    pt.wy = py;
+    pt.wz = pz;
+
+    const x1 = px * cosY - pz * sinY;
+    const z1 = pz * cosY + px * sinY;
+    const y2 = py * cosX - z1 * sinX;
+    const z2 = z1 * cosX + py * sinX;
+
+    const depth = fov + z2;
+    if (depth > 25) {
+      const sc = fov / depth;
+      pt.sx = centerX + x1 * sc;
+      pt.sy = centerY + y2 * sc;
+      pt.scale = sc;
+      pt.visible = true;
+
+      if (canMouse) {
+        const mdx = pt.sx - mouse.x;
+        const mdy = pt.sy - mouse.y;
+        const dSq = mdx * mdx + mdy * mdy;
+        if (dSq < mouseRadSq && dSq > 1) {
+          const dist = Math.sqrt(dSq);
+          const f = ((mouse.radius - dist) / mouse.radius) * (attractMode ? -5.5 : 7.5) / dist;
+          pt.vx += mdx * f;
+          pt.vy += mdy * f;
+        }
+      }
+    } else {
+      pt.visible = false;
+    }
   }
 
-  // Destello óptico volumétrico en la nariz de Rudolph
-  const nx1 = noseAnchor.x * cosY - noseAnchor.z * sinY;
-  const nz1 = noseAnchor.z * cosY + noseAnchor.x * sinY;
-  const ny2 = (noseAnchor.y + floatY) * cosX - nz1 * sinX;
-  const nz2 = nz1 * cosX + (noseAnchor.y + floatY) * sinX;
+  for (const [color, list] of colorBuckets) {
+    ctx.fillStyle = color;
+    for (let i = 0; i < list.length; i++) {
+      const pt = list[i];
+      if (!pt.visible) continue;
+      const sz = pt.size * pt.scale;
+      ctx.fillRect(pt.sx - sz * 0.5, pt.sy - sz * 0.5, sz, sz);
+    }
+  }
+
+  drawShockwaves(pal);
+
+  // Nariz con brillo controlado
+  let nx = noseAnchor.x;
+  let ny = noseAnchor.y;
+  let nz = noseAnchor.z;
+  if (standBlend > 0.01) {
+    const ry = ny - pivotY;
+    const rz = nz - pivotZ;
+    ny = pivotY + (ry * cosR - rz * sinR) - hipBounce;
+    nz = pivotZ + (ry * sinR + rz * cosR);
+    nx += swayX + Math.sin(beatPhase * 0.5) * 7 * unitScale * standBlend;
+  } else {
+    nx += mouse.normX * 7;
+    ny += floatY + mouse.normY * 5;
+  }
+
+  const nx1 = nx * cosY - nz * sinY;
+  const nz1 = nz * cosY + nx * sinY;
+  const ny2 = ny * cosX - nz1 * sinX;
+  const nz2 = nz1 * cosX + ny * sinX;
   const nDepth = fov + nz2;
 
-  if (nDepth > 20 && nz2 < 55) {
+  if (nDepth > 25 && nz2 < 65) {
     const nScale = fov / nDepth;
     const nsx = centerX + nx1 * nScale;
     const nsy = centerY + ny2 * nScale;
-    const pulseR = (pulseEnabled ? 54 + Math.sin(time * 3.2) * 12 : 52) * nScale;
-
+    const pulseR = (28 + Math.sin(time * 3.5) * 6 + bassEnergy * 18) * nScale;
     const flare = ctx.createRadialGradient(nsx, nsy, 0, nsx, nsy, pulseR);
-    flare.addColorStop(0, '#ffffff');
-    flare.addColorStop(0.22, pal.noseFlare);
-    flare.addColorStop(1, 'rgba(0, 0, 0, 0)');
-
-    ctx.globalAlpha = 0.9;
+    flare.addColorStop(0, 'rgba(255, 220, 220, 0.85)');
+    flare.addColorStop(0.35, pal.noseFlare);
+    flare.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = flare;
     ctx.beginPath();
     ctx.arc(nsx, nsy, pulseR, 0, Math.PI * 2);
@@ -661,23 +831,26 @@ function animate(now) {
   requestAnimationFrame(animate);
 }
 
-// Eventos de cámara orbital y ratón
+// Eventos
 canvas.addEventListener('mousedown', (e) => {
+  if (e.button === 2) { triggerShockwave(e.clientX, e.clientY); return; }
   camera.dragging = true;
   camera.lastX = e.clientX;
   camera.lastY = e.clientY;
 });
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
 window.addEventListener('mousemove', (e) => {
   mouse.x = e.clientX;
   mouse.y = e.clientY;
+  mouse.normX = (e.clientX / width) * 2 - 1;
+  mouse.normY = (e.clientY / height) * 2 - 1;
   mouse.active = true;
-
   if (camera.dragging) {
     const dx = e.clientX - camera.lastX;
     const dy = e.clientY - camera.lastY;
-    camera.velY = dx * 0.0065;
-    camera.velX = dy * 0.005;
+    camera.velY = dx * 0.0068;
+    camera.velX = dy * 0.0052;
     camera.rotY += camera.velY;
     camera.rotX += camera.velX;
     camera.lastX = e.clientX;
@@ -685,102 +858,77 @@ window.addEventListener('mousemove', (e) => {
   }
 });
 
-window.addEventListener('mouseup', () => {
-  camera.dragging = false;
-});
+window.addEventListener('mouseup', () => { camera.dragging = false; });
+canvas.addEventListener('mouseleave', () => { mouse.active = false; mouse.normX = 0; mouse.normY = 0; });
+canvas.addEventListener('dblclick', (e) => triggerShockwave(e.clientX, e.clientY));
+canvas.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  camera.targetZoom = Math.max(0.55, Math.min(1.9, camera.targetZoom - e.deltaY * 0.0008));
+}, { passive: false });
 
-canvas.addEventListener('mouseleave', () => {
-  mouse.active = false;
-});
+canvas.addEventListener('touchstart', (e) => {
+  if (e.touches.length === 1) {
+    camera.dragging = true;
+    camera.lastX = e.touches[0].clientX;
+    camera.lastY = e.touches[0].clientY;
+    mouse.x = e.touches[0].clientX;
+    mouse.y = e.touches[0].clientY;
+    mouse.active = true;
+  }
+}, { passive: true });
 
-canvas.addEventListener('dblclick', scatterParticles);
+canvas.addEventListener('touchmove', (e) => {
+  if (e.touches.length === 1 && camera.dragging) {
+    const tx = e.touches[0].clientX;
+    const ty = e.touches[0].clientY;
+    camera.velY = (tx - camera.lastX) * 0.007;
+    camera.velX = (ty - camera.lastY) * 0.006;
+    camera.rotY += camera.velY;
+    camera.rotX += camera.velX;
+    camera.lastX = tx;
+    camera.lastY = ty;
+    mouse.x = tx;
+    mouse.y = ty;
+  }
+}, { passive: true });
 
-canvas.addEventListener(
-  'wheel',
-  (e) => {
+canvas.addEventListener('touchend', () => { camera.dragging = false; mouse.active = false; });
+
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'Space') {
+    if (window.NavidadTransition && window.NavidadTransition.isActive()) return;
     e.preventDefault();
-    camera.targetZoom -= e.deltaY * 0.0008;
-    camera.targetZoom = Math.max(0.55, Math.min(1.9, camera.targetZoom));
-  },
-  { passive: false }
-);
-
-canvas.addEventListener(
-  'touchstart',
-  (e) => {
-    if (e.touches.length === 1) {
-      camera.dragging = true;
-      camera.lastX = e.touches[0].clientX;
-      camera.lastY = e.touches[0].clientY;
-      mouse.x = e.touches[0].clientX;
-      mouse.y = e.touches[0].clientY;
-      mouse.active = true;
-    }
-  },
-  { passive: true }
-);
-
-canvas.addEventListener(
-  'touchmove',
-  (e) => {
-    if (e.touches.length === 1 && camera.dragging) {
-      const tx = e.touches[0].clientX;
-      const ty = e.touches[0].clientY;
-      const dx = tx - camera.lastX;
-      const dy = ty - camera.lastY;
-      camera.velY = dx * 0.0075;
-      camera.velX = dy * 0.006;
-      camera.rotY += camera.velY;
-      camera.rotX += camera.velX;
-      camera.lastX = tx;
-      camera.lastY = ty;
-      mouse.x = tx;
-      mouse.y = ty;
-    }
-  },
-  { passive: true }
-);
-
-canvas.addEventListener('touchend', () => {
-  camera.dragging = false;
-  mouse.active = false;
+    toggleTurbo();
+  }
 });
 
-btnRotate.addEventListener('click', () => {
-  autoRotate = !autoRotate;
-  btnRotate.classList.toggle('active', autoRotate);
-});
-
-btnScatter.addEventListener('click', scatterParticles);
-
+btnAudio.addEventListener('click', toggleMusic);
+btnTurbo.addEventListener('click', toggleTurbo);
+btnScatter.addEventListener('click', () => triggerShockwave(width / 2, height / 2));
 btnMagnet.addEventListener('click', () => {
   attractMode = !attractMode;
   btnMagnet.classList.toggle('active', attractMode);
   magnetLabel.textContent = attractMode ? 'Atraer' : 'Repeler';
 });
-
+btnRotate.addEventListener('click', () => {
+  autoRotate = !autoRotate;
+  btnRotate.classList.toggle('active', autoRotate);
+});
 btnSnow.addEventListener('click', () => {
   snowEnabled = !snowEnabled;
   btnSnow.classList.toggle('active', snowEnabled);
 });
-
-btnPulse.addEventListener('click', () => {
-  pulseEnabled = !pulseEnabled;
-  btnPulse.classList.toggle('active', pulseEnabled);
-});
-
 btnReset.addEventListener('click', () => {
   if (window.NavidadTransition && window.NavidadTransition.isActive()) {
     window.NavidadTransition.resetCamera();
     return;
   }
-  camera.rotY = -0.42;
-  camera.rotX = 0.14;
+  camera.rotY = -0.55;
+  camera.rotX = 0.12;
   camera.velY = 0;
   camera.velX = 0;
-  camera.targetZoom = 1.05;
+  camera.targetZoom = 1.0;
 });
-
 document.querySelectorAll('.theme-dot').forEach((dot) => {
   dot.addEventListener('click', () => applyTheme(dot.dataset.theme));
 });
@@ -822,9 +970,10 @@ requestAnimationFrame(animate);
   // Escena inicial: 'reindeer' arranca en el reno y con "Siguiente" pasa con morph 3D al árbol
   const DEFAULT_SCENE = 'reindeer';
 
-  const brandTitleEl = document.querySelector('.brand h1');
-  const brandSubtitleEl = document.querySelector('.brand .subtitle');
-  const hintEl = document.querySelector('.hint');
+  const brandTitleTextEl = document.getElementById('brand-title-text');
+  const brandBadgeEl = document.getElementById('brand-badge');
+  const brandSubtitleEl = document.getElementById('track-title');
+  const hintEl = document.getElementById('hud-hint');
   const sceneButtons = document.querySelectorAll('.scene-btn');
   const phaseTrackerEl = document.getElementById('phase-tracker');
   const phasePills = document.querySelectorAll('.phase-step');
@@ -836,11 +985,11 @@ requestAnimationFrame(animate);
   const transformLabel = document.getElementById('transform-label');
   const btnReplay = document.getElementById('btn-replay');
 
-  const ORIGINAL_BRAND_TITLE = brandTitleEl ? brandTitleEl.textContent : 'RUDOLPH // ULTRA 3D';
-  const ORIGINAL_BRAND_SUBTITLE = brandSubtitleEl ? brandSubtitleEl.textContent : 'Nube volumétrica de alta densidad';
-  const ORIGINAL_HINT = hintEl
-    ? hintEl.textContent
-    : 'Arrastra para rotar 360° · Rueda para zoom · Doble clic para onda expansiva';
+  const ORIGINAL_BRAND_TITLE = brandTitleTextEl ? brandTitleTextEl.textContent : 'RUDOLPH';
+  const ORIGINAL_BRAND_BADGE = brandBadgeEl ? brandBadgeEl.textContent : 'PRO 3D';
+  const ORIGINAL_HINT_HTML = hintEl
+    ? hintEl.innerHTML
+    : 'Arrastra 360° · Rueda Zoom · Doble clic: Onda · <kbd>ESPACIO</kbd> Turbo';
 
   const NAVIDAD_THEMES = {
     classic: {
@@ -986,6 +1135,52 @@ requestAnimationFrame(animate);
       titleAccent: ['#fee440', '#00f5d4', '#ffffff'],
       ground: ['#f72585', '#00f5d4', '#fee440', '#ffffff'],
       magic: ['#00f5d4', '#fee440', '#ff2e93'],
+    },
+    emerald: {
+      bg: '#030b08',
+      glowCss:
+        'radial-gradient(circle, rgba(30, 209, 126, 0.18) 0%, rgba(207, 166, 58, 0.08) 45%, transparent 70%)',
+      titleGlowCss:
+        'radial-gradient(circle, rgba(46, 232, 148, 0.24) 0%, rgba(217, 173, 43, 0.12) 48%, transparent 74%)',
+      corePine: ['#052918', '#083d24', '#0c5231'],
+      pine: ['#117a49', '#19a363', '#1ed17e', '#52e8a1', '#0e663d'],
+      frost: ['#d9fff0', '#f7f0c8', '#a8f5d2'],
+      trunkCore: ['#1c170d', '#2b2313'],
+      trunk: ['#4a3b20', '#63502c', '#3b2f19'],
+      garland: ['#ffd966', '#52e8a1', '#ffffff', '#e6b83c'],
+      star: ['#fff8d6', '#ffd966', '#52e8a1', '#ffffff'],
+      starFlare: 'rgba(232, 196, 84, 0.68)',
+      ornaments: [
+        {
+          main: '#e8be42',
+          outer: ['#f5cf58', '#ffe48a', '#cfa63a'],
+          inner: ['#735814', '#9e791e'],
+          flare: 'rgba(232, 190, 66, 0.65)',
+        },
+        {
+          main: '#1ed17e',
+          outer: ['#1ed17e', '#6bf2b2', '#12a862'],
+          inner: ['#074f2d', '#0c7845'],
+          flare: 'rgba(30, 209, 126, 0.65)',
+        },
+        {
+          main: '#e03a5e',
+          outer: ['#e03a5e', '#ff6e8d', '#bd2042'],
+          inner: ['#690c20', '#941430'],
+          flare: 'rgba(224, 58, 94, 0.62)',
+        },
+        {
+          main: '#b8ffe0',
+          outer: ['#d9fff0', '#9cf5cc', '#ffffff'],
+          inner: ['#3c8c69', '#57b58c'],
+          flare: 'rgba(160, 255, 212, 0.62)',
+        },
+      ],
+      titleEdge: ['#ffffff', '#fff3c4', '#a8ffda', '#ffe48a'],
+      titleFill: ['#1ed17e', '#3ce696', '#e8be42', '#52e8a1', '#ffd966'],
+      titleAccent: ['#e03a5e', '#ffffff', '#ffd966'],
+      ground: ['#1ed17e', '#e8be42', '#52e8a1', '#ffffff'],
+      magic: ['#1ed17e', '#ffd966', '#ffffff'],
     },
   };
 
@@ -2110,36 +2305,16 @@ requestAnimationFrame(animate);
 
   function snapshotLiveReindeerParticles() {
     if (!Array.isArray(particles) || particles.length === 0) return null;
-    const liveFloatY = Math.cos(time * 1.1) * 6.5;
     const snap = new Array(particles.length);
 
     for (let i = 0; i < particles.length; i++) {
       const p = particles[i];
-      let px = p.ox;
-      let py = p.oy;
-      let pz = p.oz;
-
-      if (p.tag === 'ground') {
-        py += Math.sin(Math.hypot(p.ox, p.oz) * 0.07 - time * 2.6) * 3.8;
-      } else if (p.tag === 'magic') {
-        px = Math.cos(p.orbitAngle) * p.orbitRadius;
-        pz = Math.sin(p.orbitAngle) * p.orbitRadius;
-        py = p.oy + Math.sin(time * 1.4 + p.phase) * 26;
-      } else {
-        py += liveFloatY;
-        if (p.tag === 'leg') {
-          const swing = Math.sin(time * 2.4 + p.legPhase);
-          pz += swing * 6;
-          py -= Math.max(0, swing) * 4;
-        }
-      }
-
       snap[i] = {
-        x: px + p.dx,
-        y: py + p.dy,
-        z: pz + p.dz,
-        sprite: p.sprite,
-        size: p.size,
+        x: p.wx,
+        y: p.wy,
+        z: p.wz,
+        sprite: getSprite(p.color, false),
+        size: p.size * 2.1,
       };
     }
 
@@ -2194,13 +2369,28 @@ requestAnimationFrame(animate);
     return true;
   }
 
+  function syncNavidadStateLabel() {
+    if (activeScene !== 'navidad' || !statState) return;
+    const stateLabels = {
+      'morph-from-reindeer': 'MORPH 3D',
+      tree: 'ÁRBOL 3D',
+      'vanishing-tree': 'DESVANECER',
+      'holding-ornaments': 'ESFERAS',
+      'melting-ornaments': 'FUSIÓN',
+      title: 'NAVIDAD',
+    };
+    const base = stateLabels[scenePhase] || 'NAVIDAD';
+    statState.textContent = isMusicPlaying() ? `${base} · ♪` : base;
+  }
+
   function updateNavidadStats() {
     if (activeScene !== 'navidad') return;
     const visibleCount =
       scenePhase === 'title'
         ? ornamentParticles.length + titleHaloParticles.length
         : treeParticles.length + visibleOrnamentCount;
-    statParticles.textContent = `${visibleCount.toLocaleString('es-ES')} PTS`;
+    statParticles.textContent = visibleCount.toLocaleString('es-ES');
+    syncNavidadStateLabel();
   }
 
   function setScenePhase(nextPhase) {
@@ -2442,7 +2632,10 @@ requestAnimationFrame(animate);
         starAlpha = clamp(1 - (phaseElapsed - 1.05) / 0.85, 0, 0.92);
       }
       if (starAlpha > 0.02) {
-        const starR = (pulseEnabled ? 62 + Math.sin(navTime * 3.4) * 14 : 58) + treeArriveFlash * 42;
+        const starR =
+          (pulseEnabled ? 62 + Math.sin(navTime * 3.4) * 14 : 58) +
+          treeArriveFlash * 42 +
+          bassEnergy * 24;
         draw3DFlareSprite(
           starAnchor.x,
           starAnchor.y + floatY,
@@ -2534,7 +2727,7 @@ requestAnimationFrame(animate);
     navFrameCount++;
     if (now - navFpsTimer >= 500) {
       const fps = Math.round((navFrameCount * 1000) / (now - navFpsTimer));
-      statFps.textContent = `${fps} FPS`;
+      statFps.textContent = `${fps}`;
       navFrameCount = 0;
       navFpsTimer = now;
     }
@@ -2601,9 +2794,17 @@ requestAnimationFrame(animate);
     const cosX = Math.cos(wobbleX);
     const sinX = Math.sin(wobbleX);
 
-    const fov = 620 * camera.zoom;
-    const centerX = width / 2;
-    const centerY = height / 2 - 12;
+    let shakeX = 0;
+    let shakeY = 0;
+    if (camera.shake > 0.1) {
+      shakeX = (Math.random() - 0.5) * camera.shake;
+      shakeY = (Math.random() - 0.5) * camera.shake;
+      camera.shake *= 0.86;
+    }
+
+    const fov = 620 * (camera.zoom + bassEnergy * 0.025);
+    const centerX = width / 2 + shakeX;
+    const centerY = height / 2 - 12 + shakeY;
 
     const mouseActiveNow = mouse.active && !camera.dragging;
     const isDynamicMotion =
@@ -2686,6 +2887,12 @@ requestAnimationFrame(animate);
     }
 
     drawOpticalFlares(cosY, sinY, cosX, sinX, floatY, fov, centerX, centerY, pal);
+
+    if (shockwaves.length > 0) {
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = 1;
+      drawShockwaves(THEMES[currentTheme] || THEMES.classic);
+    }
   }
 
   function setActiveScene(sceneName) {
@@ -2702,14 +2909,17 @@ requestAnimationFrame(animate);
     if (phaseTrackerEl) phaseTrackerEl.classList.toggle('is-hidden', sceneName !== 'navidad');
     if (treeControlsEl) treeControlsEl.classList.toggle('is-hidden', sceneName !== 'navidad');
     if (reindeerControlsEl) reindeerControlsEl.classList.toggle('is-hidden', sceneName === 'navidad');
+    if (btnTurbo) btnTurbo.classList.toggle('is-hidden', sceneName === 'navidad');
 
     if (sceneName === 'navidad') {
       const reindeerSnapshot = prevScene === 'reindeer' ? snapshotLiveReindeerParticles() : null;
 
-      if (brandTitleEl) brandTitleEl.textContent = 'NAVIDAD // TRANSICIÓN 3D';
+      if (brandTitleTextEl) brandTitleTextEl.textContent = 'NAVIDAD';
+      if (brandBadgeEl) brandBadgeEl.textContent = 'TRANSICIÓN 3D';
+      if (badge67) badge67.classList.remove('visible');
       if (hintEl) {
-        hintEl.textContent =
-          'Espacio o "Transformar" para iniciar · Arrastra para rotar 360° · Rueda para zoom · Doble clic para onda';
+        hintEl.innerHTML =
+          '<kbd>ESPACIO</kbd> o "Transformar" · Arrastra 360° · Rueda Zoom · Doble clic: Onda';
       }
 
       // Mantener cámara y fase temporal exactas del reno para transición sin ningún salto de píxel
@@ -2736,23 +2946,25 @@ requestAnimationFrame(animate);
     } else {
       const navidadSnapshot = prevScene === 'navidad' ? snapshotLiveNavidadPositions() : null;
 
-      if (brandTitleEl) brandTitleEl.textContent = ORIGINAL_BRAND_TITLE;
-      if (brandSubtitleEl) brandSubtitleEl.textContent = ORIGINAL_BRAND_SUBTITLE;
-      if (hintEl) hintEl.textContent = ORIGINAL_HINT;
+      if (brandTitleTextEl) brandTitleTextEl.textContent = ORIGINAL_BRAND_TITLE;
+      if (brandBadgeEl) brandBadgeEl.textContent = ORIGINAL_BRAND_BADGE;
+      if (brandSubtitleEl) brandSubtitleEl.textContent = currentTrackTitle;
+      if (hintEl) hintEl.innerHTML = ORIGINAL_HINT_HTML;
 
       const pal = THEMES[currentTheme];
       ambientGlow.style.background = pal.glowCss;
 
       if (!navidadSnapshot) {
-        camera.rotY = -0.42;
-        camera.rotX = 0.14;
+        camera.rotY = -0.55;
+        camera.rotX = 0.12;
       }
       camera.velY = 0;
       camera.velX = 0;
-      camera.targetZoom = 1.05;
+      camera.targetZoom = 1.0;
       alignActive = false;
 
       buildReindeer();
+      updateMusicUI(isMusicPlaying());
 
       // Morph fluido de vuelta al reno aprovechando la física dx/dy/dz existente de Particle3D
       if (navidadSnapshot && navidadSnapshot.length > 0 && particles.length > 0) {
@@ -2821,6 +3033,7 @@ requestAnimationFrame(animate);
   global.NavidadTransition = {
     isActive: () => activeScene === 'navidad',
     renderFrame,
+    syncStateLabel: syncNavidadStateLabel,
     scatter() {
       if (scenePhase !== 'title') {
         for (let i = 0; i < treeParticles.length; i++) {
