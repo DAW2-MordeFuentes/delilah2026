@@ -518,6 +518,15 @@ kbd {
     top: 66px;
     left: 50%;
     transform: translateX(-50%);
+    max-width: calc(100vw - 24px);
+  }
+  .scene-switcher {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+  .scene-btn {
+    padding: 5px 10px;
+    font-size: 11px;
   }
   .tree-controls {
     flex-wrap: wrap;

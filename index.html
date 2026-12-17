@@ -37,6 +37,7 @@
     <div class="navidad-topbar-center">
       <div class="scene-switcher" role="tablist" aria-label="Escena 3D">
         <button id="scene-btn-reindeer" class="scene-btn active" data-scene="reindeer" role="tab" aria-selected="true">Reno 3D</button>
+        <button id="scene-btn-gift" class="scene-btn" data-scene="gift" role="tab" aria-selected="false">Regalo 3D</button>
         <button id="scene-btn-navidad" class="scene-btn" data-scene="navidad" role="tab" aria-selected="false">Árbol → Feliz Navidad</button>
       </div>
 
@@ -87,12 +88,41 @@
 
         <span class="controls-divider" aria-hidden="true"></span>
 
-        <div id="tree-controls" class="tree-controls is-hidden">
-          <button id="btn-prev-scene" class="btn" title="Volver al Reno 3D">
+        <div id="gift-controls" class="tree-controls is-hidden">
+          <button id="btn-gift-prev" class="btn" title="Volver al Reno 3D">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M19 12H5M12 19l-7-7 7-7"/>
             </svg>
             <span>Reno</span>
+          </button>
+
+          <button id="btn-gift-open" class="btn primary-cta" title="Abrir o cerrar la tapa del regalo (G)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <polyline points="20 12 20 22 4 22 4 12"/>
+              <rect x="2" y="7" width="20" height="5"/>
+              <line x1="12" y1="22" x2="12" y2="7"/>
+              <path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"/>
+              <path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"/>
+            </svg>
+            <span id="gift-open-label">Abrir Regalo</span>
+          </button>
+
+          <button id="btn-gift-replay" class="btn" title="Reconstruir el regalo desde polvo estelar">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <polygon points="5 3 19 12 5 21 5 3"/>
+            </svg>
+            <span>Formar</span>
+          </button>
+
+          <span class="controls-divider" aria-hidden="true"></span>
+        </div>
+
+        <div id="tree-controls" class="tree-controls is-hidden">
+          <button id="btn-prev-scene" class="btn" title="Volver al Regalo 3D">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M19 12H5M12 19l-7-7 7-7"/>
+            </svg>
+            <span>Regalo</span>
           </button>
 
           <button id="btn-transform" class="btn primary-cta" title="Iniciar transformación (Espacio)">
@@ -143,8 +173,18 @@
 
         <div id="reindeer-controls" class="tree-controls">
           <span class="controls-divider" aria-hidden="true"></span>
-          <button id="btn-next-scene" class="btn primary-cta" title="Pasar al Árbol de Navidad">
-            <span>Siguiente</span>
+          <button id="btn-next-scene" class="btn primary-cta" title="Pasar al Regalo 3D">
+            <span>Regalo</span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M5 12h14M12 5l7 7-7 7"/>
+            </svg>
+          </button>
+        </div>
+
+        <div id="gift-next-controls" class="tree-controls is-hidden">
+          <span class="controls-divider" aria-hidden="true"></span>
+          <button id="btn-gift-next" class="btn primary-cta" title="Pasar al Árbol de Navidad">
+            <span>Árbol</span>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M5 12h14M12 5l7 7-7 7"/>
             </svg>

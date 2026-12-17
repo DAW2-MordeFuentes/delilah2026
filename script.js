@@ -562,6 +562,9 @@ function toggleTurbo() {
   turboMode = !turboMode;
   btnTurbo.classList.toggle('active', turboMode);
   if (turboMode) camera.shake = 5;
+  if (window.NavidadTransition && window.NavidadTransition.isActive() && window.NavidadTransition.syncStateLabel) {
+    window.NavidadTransition.syncStateLabel();
+  }
 }
 
 function applyTheme(themeKey) {
@@ -979,8 +982,15 @@ requestAnimationFrame(animate);
   const phasePills = document.querySelectorAll('.phase-step');
   const treeControlsEl = document.getElementById('tree-controls');
   const reindeerControlsEl = document.getElementById('reindeer-controls');
+  const giftControlsEl = document.getElementById('gift-controls');
+  const giftNextControlsEl = document.getElementById('gift-next-controls');
   const btnNextScene = document.getElementById('btn-next-scene');
   const btnPrevScene = document.getElementById('btn-prev-scene');
+  const btnGiftPrev = document.getElementById('btn-gift-prev');
+  const btnGiftNext = document.getElementById('btn-gift-next');
+  const btnGiftOpen = document.getElementById('btn-gift-open');
+  const giftOpenLabel = document.getElementById('gift-open-label');
+  const btnGiftReplay = document.getElementById('btn-gift-replay');
   const btnTransform = document.getElementById('btn-transform');
   const transformLabel = document.getElementById('transform-label');
   const btnReplay = document.getElementById('btn-replay');
@@ -1004,6 +1014,7 @@ requestAnimationFrame(animate);
       trunkCore: ['#2e160a', '#422110'],
       trunk: ['#5c3018', '#753f21', '#4a2511'],
       garland: ['#ffd166', '#ffea8a', '#ff9f43', '#ffffff'],
+      lights: ['#ff3b52', '#ffd65c', '#38d6ff', '#ff5cb8', '#fff4d2'],
       star: ['#fff7cc', '#ffd700', '#ffb703', '#ffffff'],
       starFlare: 'rgba(255, 215, 70, 0.65)',
       ornaments: [
@@ -1056,6 +1067,7 @@ requestAnimationFrame(animate);
       trunkCore: ['#101c36', '#182b52'],
       trunk: ['#264173', '#365894', '#1d325c'],
       garland: ['#80ffdb', '#38f2ff', '#ffffff', '#c77dff'],
+      lights: ['#38d6e8', '#e8438a', '#b8e8df', '#7a66ff', '#ffffff'],
       star: ['#e0fbfc', '#80ffdb', '#38f2ff', '#ffffff'],
       starFlare: 'rgba(128, 255, 219, 0.65)',
       ornaments: [
@@ -1102,6 +1114,7 @@ requestAnimationFrame(animate);
       trunkCore: ['#17002b', '#260047'],
       trunk: ['#3c096c', '#5a189a', '#2c0552'],
       garland: ['#00f5d4', '#fee440', '#ff2e93', '#ffffff'],
+      lights: ['#29cfc0', '#e03a8c', '#ffd65c', '#8f4fff', '#ffffff'],
       star: ['#fee440', '#ffffff', '#00f5d4', '#ff9e00'],
       starFlare: 'rgba(254, 228, 64, 0.68)',
       ornaments: [
@@ -1148,6 +1161,7 @@ requestAnimationFrame(animate);
       trunkCore: ['#1c170d', '#2b2313'],
       trunk: ['#4a3b20', '#63502c', '#3b2f19'],
       garland: ['#ffd966', '#52e8a1', '#ffffff', '#e6b83c'],
+      lights: ['#ff3b52', '#ffd65c', '#38d6ff', '#ff5cb8', '#fff4d2'],
       star: ['#fff8d6', '#ffd966', '#52e8a1', '#ffffff'],
       starFlare: 'rgba(232, 196, 84, 0.68)',
       ornaments: [
@@ -1273,246 +1287,390 @@ requestAnimationFrame(animate);
     trailSegCount = 0;
   }
 
-  // -------------------- ÁRBOL DE NAVIDAD MOCK (OPTIMIZADO Y REEMPLAZABLE) --------------------
-  function treeEnvelopeRadius(t, s) {
-    return (8 + Math.pow(t, 0.88) * 130) * s;
+  // -------------------- ÁRBOL DE NAVIDAD 3D (8 NIVELES + BOLAS ORGÁNICAS) --------------------
+  const TREE_TIERS = 8;
+  function eightTierRadius(t) {
+    const u = (t * TREE_TIERS) % 1;
+    return 1.3 * (1 - t * 0.87) * (0.55 + 0.45 * Math.pow(1 - u, 0.8));
   }
 
-  function buildOrnamentSpherePoints(cx, cy, cz, radius, colorSet, s) {
+  function buildOrnamentSpherePoints(cx, cy, cz, radius, colorSet, s, shape = 'classic', decorated = false) {
     const pts = [];
-    const count = 44;
+    const shellCount = 38;
+    const coreCount = 9;
+    const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+    const bandColor = colorSet.main === '#ffd000' || colorSet.main === '#e8be42' ? '#fff7d6' : '#ffe48a';
 
-    for (let i = 0; i < count; i++) {
-      const theta = Math.random() * Math.PI * 2;
-      const phi = Math.acos(2 * Math.random() - 1);
-      const isShell = Math.random() < 0.74;
-      const r = isShell
-        ? (0.86 + Math.random() * 0.16) * radius
-        : Math.cbrt(Math.random()) * 0.82 * radius;
+    // 1. Carcasa orgánica con distribución Fibonacci + micro-variación natural y silueta artesanal
+    for (let i = 0; i < shellCount; i++) {
+      const frac = (i + 0.5) / shellCount;
+      const ny = 1 - 2 * frac; // 1 (abajo) a -1 (arriba)
+      const ringR = Math.sqrt(Math.max(0, 1 - ny * ny));
+      const theta = i * goldenAngle + (Math.random() - 0.5) * 0.24;
 
-      const lx = r * Math.sin(phi) * Math.cos(theta);
-      const ly = r * Math.cos(phi);
-      const lz = r * Math.sin(phi) * Math.sin(theta);
+      let sx = 1;
+      let sy = 1;
+      let sz = 1;
+      if (shape === 'teardrop') {
+        // Lágrima suave: estilizada hacia la corona, vientre redondeado abajo
+        const taper = ny < 0 ? 1 + ny * 0.28 : 1 + Math.sin(ny * Math.PI) * 0.1;
+        sx = taper * 0.94;
+        sz = taper * 0.94;
+        sy = 1.18;
+      } else if (shape === 'onion') {
+        // Bola cebolla artesanal: más ancha en el ecuador con suave punta inferior
+        const belly = 1 + (1 - ny * ny) * 0.16;
+        sx = belly * 1.06;
+        sz = belly * 1.06;
+        sy = 0.9;
+      } else {
+        // Esfera de vidrio soplado con leve irregularidad orgánica
+        const organic = 0.96 + 0.06 * Math.sin(theta * 3 + ny * 2.5);
+        sx = organic;
+        sz = organic;
+        sy = 1.02;
+      }
 
-      const isHighlight = isShell && ly < -radius * 0.34 && lz > radius * 0.24 && Math.random() < 0.65;
-      const color = isHighlight ? '#ffffff' : isShell ? pick(colorSet.outer) : pick(colorSet.inner);
+      const jitterR = (0.93 + Math.random() * 0.11) * radius;
+      const lx = Math.cos(theta) * ringR * sx * jitterR;
+      const ly = ny * sy * jitterR;
+      const lz = Math.sin(theta) * ringR * sz * jitterR;
+
+      // Iluminación orgánica: brillo especular arriba-izquierda-frente, sombra rica abajo
+      const isSpecular = ny < -0.22 && lx < radius * 0.35 && lz > radius * 0.08 && Math.random() < 0.72;
+      const isBand =
+        decorated &&
+        !isSpecular &&
+        (Math.abs(ny + Math.sin(theta * 2) * 0.14) < 0.15 || (shape === 'onion' && Math.abs(ny) < 0.14));
+      const isUnderside = ny > 0.42;
+
+      const color = isSpecular
+        ? '#ffffff'
+        : isBand
+          ? bandColor
+          : isUnderside
+            ? pick(colorSet.inner)
+            : pick(colorSet.outer);
 
       pts.push({
         x: cx + lx,
         y: cy + ly,
         z: cz + lz,
         color,
-        size: isHighlight ? 2.0 + Math.random() * 0.9 : 1.65 + Math.random() * 1.05,
-        glow: isHighlight || (isShell && Math.random() < 0.45),
+        size: isSpecular
+          ? 2.05 + Math.random() * 0.8
+          : isBand
+            ? 1.75 + Math.random() * 0.7
+            : 1.55 + Math.random() * 0.9,
+        glow: isSpecular || isBand || (!isUnderside && Math.random() < 0.42),
       });
     }
 
+    // 2. Núcleo interno translúcido para volumen de vidrio
+    for (let i = 0; i < coreCount; i++) {
+      const theta = Math.random() * Math.PI * 2;
+      const phi = Math.acos(2 * Math.random() - 1);
+      const r = Math.cbrt(Math.random()) * 0.68 * radius;
+      pts.push({
+        x: cx + r * Math.sin(phi) * Math.cos(theta),
+        y: cy + r * Math.cos(phi) * (shape === 'teardrop' ? 1.1 : shape === 'onion' ? 0.88 : 1),
+        z: cz + r * Math.sin(phi) * Math.sin(theta),
+        color: pick(colorSet.inner),
+        size: 1.7 + Math.random() * 0.85,
+        glow: false,
+      });
+    }
+
+    // 3. Casquillo dorado y pequeño hilo que cuelga de la rama superior
+    const topY = cy - radius * (shape === 'teardrop' ? 1.16 : shape === 'onion' ? 0.9 : 1.02);
     for (let i = 0; i < 4; i++) {
       const ang = (i / 4) * Math.PI * 2;
       pts.push({
-        x: cx + Math.cos(ang) * (2.2 * s),
-        y: cy - radius - 1.4 * s,
-        z: cz + Math.sin(ang) * (2.2 * s),
+        x: cx + Math.cos(ang) * (2.0 * s),
+        y: topY - 1.2 * s,
+        z: cz + Math.sin(ang) * (2.0 * s),
         color: '#ffe599',
-        size: 1.45,
+        size: 1.35,
         glow: true,
       });
     }
-
-    return pts;
-  }
-
-  function buildStarTopper(cx, cy, cz, outerR, innerR, depthZ, colors) {
-    const pts = [];
-    const vertices = [];
-    const spikes = 5;
-
-    for (let i = 0; i < spikes * 2; i++) {
-      const angle = (i * Math.PI) / spikes - Math.PI / 2;
-      const r = i % 2 === 0 ? outerR : innerR;
-      vertices.push({ x: Math.cos(angle) * r, y: Math.sin(angle) * r });
-    }
-
-    for (let i = 0; i < 190; i++) {
-      const seg = i % vertices.length;
-      const v1 = vertices[seg];
-      const v2 = vertices[(seg + 1) % vertices.length];
-      let a = Math.random();
-      let b = Math.random();
-      if (a + b > 1) {
-        a = 1 - a;
-        b = 1 - b;
-      }
-      const c = 1 - a - b;
-      const isEdge = c < 0.25;
-
+    // Filamento fino que conecta la bola con la rama del piso
+    for (let k = 1; k <= 2; k++) {
       pts.push({
-        x: cx + v1.x * a + v2.x * b,
-        y: cy + v1.y * a + v2.y * b,
-        z: cz + (Math.random() - 0.5) * 2 * depthZ * Math.max(0.15, c),
-        color: isEdge ? '#ffffff' : pick(colors),
-        size: isEdge ? 1.95 + Math.random() * 1.1 : 1.65 + Math.random() * 1.15,
-        glow: true,
-        tag: 'star',
+        x: cx + (Math.random() - 0.5) * 0.6 * s,
+        y: topY - (1.8 + k * 2.1) * s,
+        z: cz + (Math.random() - 0.5) * 0.6 * s,
+        color: '#ffd97a',
+        size: 1.05,
+        glow: false,
       });
     }
 
     return pts;
   }
 
-  function buildMockChristmasTree(s, pal) {
+  function buildEightTierChristmasTree(s, pal) {
     const treePoints = [];
     const ornaments = [];
-    const topY = -176 * s;
-    const botY = 142 * s;
-    const treeH = botY - topY;
+    const lightColors = pal.lights || pal.garland;
 
-    // 1. Tronco volumétrico
-    for (let i = 0; i < 220; i++) {
+    // 1. Copa escalonada de 8 pisos (fórmula del árbol nuevo + ondulación orgánica de ramas)
+    const canopyCount = 2480;
+    for (let i = 0; i < canopyCount; i++) {
+      let t = Math.random() * 0.996;
+      const u = (t * TREE_TIERS) % 1;
+      let tierIdx = Math.min(TREE_TIERS - 1, Math.floor(t * TREE_TIERS));
+      const a = Math.random() * Math.PI * 2;
+      let branchWave = 1 + 0.055 * Math.sin(a * (5 + tierIdx) + tierIdx * 1.45);
+      let rMax = eightTierRadius(t) * 125 * s * branchWave;
+      let y = (135 - t * 330) * s;
+
+      if (i < 740) {
+        // Núcleo interior oscuro para dar volumen 3D
+        const r = rMax * Math.sqrt(Math.random()) * 0.72;
+        treePoints.push({
+          x: r * Math.cos(a),
+          y,
+          z: r * Math.sin(a),
+          color: pick(pal.corePine),
+          size: 1.7 + Math.random() * 0.75,
+          glow: false,
+          tag: 'tree',
+          alturaNorm: t,
+        });
+      } else if (i < 2080) {
+        // Carcasa exterior en tonos de hoja
+        const r = rMax * (0.68 + 0.34 * Math.random());
+        treePoints.push({
+          x: r * Math.cos(a),
+          y,
+          z: r * Math.sin(a),
+          color: pick(pal.pine),
+          size: 1.65 + Math.random() * 0.85,
+          glow: Math.random() < 0.14,
+          tag: 'tree',
+          alturaNorm: t,
+        });
+      } else {
+        // Bordes nevados en las faldas de los 8 pisos
+        if (u > 0.32 && Math.random() < 0.65) {
+          t = Math.min(0.99, (Math.floor(t * TREE_TIERS) + Math.random() * 0.24) / TREE_TIERS);
+          tierIdx = Math.min(TREE_TIERS - 1, Math.floor(t * TREE_TIERS));
+          branchWave = 1 + 0.055 * Math.sin(a * (5 + tierIdx) + tierIdx * 1.45);
+          rMax = eightTierRadius(t) * 125 * s * branchWave;
+          y = (135 - t * 330) * s;
+        }
+        const r = rMax * (0.82 + 0.2 * Math.random());
+        treePoints.push({
+          x: r * Math.cos(a),
+          y,
+          z: r * Math.sin(a),
+          color: pick(pal.frost),
+          size: 1.6 + Math.random() * 0.8,
+          glow: true,
+          tag: 'tree',
+          alturaNorm: t,
+        });
+      }
+    }
+
+    // 2. Tronco cilíndrico volumétrico
+    for (let i = 0; i < 230; i++) {
       const t = Math.random();
-      const ang = Math.random() * Math.PI * 2;
-      const maxR = (17 + t * 8) * s;
-      const isShell = Math.random() < 0.65;
-      const rad = (isShell ? 0.78 + Math.random() * 0.22 : Math.sqrt(Math.random()) * 0.8) * maxR;
-
+      const a = Math.random() * Math.PI * 2;
+      const isShell = Math.random() < 0.7;
+      const r = (isShell ? 0.65 + 0.35 * Math.random() : Math.sqrt(Math.random()) * 0.65) * (21 + t * 4) * s;
+      const y = (128 + t * 58) * s;
       treePoints.push({
-        x: Math.cos(ang) * rad,
-        y: (132 + t * 56) * s,
-        z: Math.sin(ang) * rad,
+        x: r * Math.cos(a),
+        y,
+        z: r * Math.sin(a),
         color: isShell ? pick(pal.trunk) : pick(pal.trunkCore),
-        size: 1.65 + Math.random() * 0.9,
+        size: 1.7 + Math.random() * 0.8,
         glow: false,
         tag: 'trunk',
+        alturaNorm: 0,
       });
     }
 
-    // 2. Follaje frondoso en 7 capas (densidad optimizada con sprites ligeramente más ricos)
-    const tiers = 7;
-    for (let tier = 0; tier < tiers; tier++) {
-      const tStart = tier / tiers;
-      const tEnd = Math.min(1, (tier + 1.22) / tiers);
-      const yStart = topY + tStart * treeH;
-      const yEnd = topY + tEnd * treeH;
-      const rTop = treeEnvelopeRadius(Math.max(0, tStart - 0.04), s) * 0.62;
-      const rBot = treeEnvelopeRadius(tEnd, s);
-      const lobes = 6 + tier;
-      const tierPhase = tier * 1.18;
-      const tierParticles = Math.round(170 + tier * 68);
-
-      for (let i = 0; i < tierParticles; i++) {
-        const u = Math.pow(Math.random(), 0.78);
-        const theta = Math.random() * Math.PI * 2;
-        const lobeMod = 0.86 + 0.16 * Math.sin(theta * lobes + tierPhase);
-        const maxR = (rTop + (rBot - rTop) * u) * lobeMod;
-        const isShell = Math.random() < 0.68;
-        const rFrac = isShell ? 0.76 + Math.random() * 0.25 : Math.sqrt(Math.random()) * 0.78;
-        const rad = maxR * rFrac;
-        const droop = Math.pow(rFrac, 1.8) * (7 + tier * 1.6) * s * (0.35 + 0.65 * u);
-
-        const isFrostTip = isShell && rFrac > 0.93 && Math.random() < 0.22;
-        const color = isFrostTip ? pick(pal.frost) : isShell ? pick(pal.pine) : pick(pal.corePine);
-
-        treePoints.push({
-          x: Math.cos(theta) * rad,
-          y: yStart + (yEnd - yStart) * u + droop,
-          z: Math.sin(theta) * rad,
-          color,
-          size: isFrostTip ? 1.8 + Math.random() * 0.95 : (isShell ? 1.65 : 1.85) + Math.random() * 0.95,
-          glow: isFrostTip || (isShell && Math.random() < 0.15),
-          tag: 'tree',
-        });
-      }
+    // 3. Guirnalda doble en espiral
+    for (let i = 0; i < 340; i++) {
+      const t = Math.min(0.985, (i % 170) / 170);
+      const a = t * Math.PI * 2 * 5.5 + (i >= 170 ? Math.PI : 0);
+      const r = eightTierRadius(t) * 127 * s;
+      const y = (135 - t * 330) * s;
+      treePoints.push({
+        x: r * Math.cos(a),
+        y,
+        z: r * Math.sin(a),
+        color: pal.garland[i % pal.garland.length],
+        size: 1.55 + Math.random() * 0.85,
+        glow: true,
+        tag: 'garland',
+        alturaNorm: t,
+      });
     }
 
-    // 3. Guirnalda luminosa en doble espiral
-    const garlandCount = 340;
-    for (let strand = 0; strand < 2; strand++) {
-      const strandOffset = strand * Math.PI;
-      for (let i = 0; i < garlandCount / 2; i++) {
-        const t = i / (garlandCount / 2);
-        const angle = t * Math.PI * 2 * 4.5 + strandOffset;
-        const r = treeEnvelopeRadius(t, s) * (0.97 + Math.sin(t * 28) * 0.04) + 5 * s;
-        treePoints.push({
-          x: Math.cos(angle) * r,
-          y: topY + 12 * s + t * (treeH - 18 * s) + Math.sin(angle * 4) * 3.5 * s,
-          z: Math.sin(angle) * r,
-          color: pick(pal.garland),
-          size: 1.55 + Math.random() * 1.0,
-          glow: true,
-          tag: 'garland',
-        });
-      }
+    // 4. Luces LED titilantes en superficie exterior
+    for (let i = 0; i < 320; i++) {
+      const t = 0.03 + Math.random() * 0.94;
+      const a = Math.random() * Math.PI * 2;
+      const tierIdx = Math.min(TREE_TIERS - 1, Math.floor(t * TREE_TIERS));
+      const branchWave = 1 + 0.055 * Math.sin(a * (5 + tierIdx) + tierIdx * 1.45);
+      const r = eightTierRadius(t) * (0.85 + Math.random() * 0.19) * 125 * s * branchWave;
+      const y = (135 - t * 330) * s;
+      treePoints.push({
+        x: r * Math.cos(a),
+        y,
+        z: r * Math.sin(a),
+        color: lightColors[i % lightColors.length],
+        size: 1.9 + Math.random() * 0.85,
+        glow: true,
+        tag: 'light',
+        alturaNorm: t,
+      });
     }
 
-    // 4. Estrella 3D superior
-    const starAnchor = { x: 0, y: topY - 22 * s, z: 0 };
-    const starPts = buildStarTopper(
-      starAnchor.x,
-      starAnchor.y,
-      starAnchor.z,
-      25 * s,
-      10.5 * s,
-      8 * s,
-      pal.star
-    );
-    for (let i = 0; i < starPts.length; i++) treePoints.push(starPts[i]);
+    // 5. Estrella 3D facetada de 5 puntas en la cima
+    const centroEstrellaY = -214 * s;
+    const radioExtEst = 33 * s;
+    const radioIntEst = 13.5 * s;
+    const vertices = [];
+    for (let i = 0; i < 10; i++) {
+      const ang = -Math.PI / 2 + (i * Math.PI) / 5;
+      const radio = i % 2 === 0 ? radioExtEst : radioIntEst;
+      vertices.push({ x: Math.cos(ang) * radio, y: Math.sin(ang) * radio });
+    }
+    for (let i = 0; i < 210; i++) {
+      const idxVert = i % 10;
+      const v1 = vertices[idxVert];
+      const v2 = vertices[(idxVert + 1) % 10];
+      const mix = Math.random();
+      let x;
+      let y;
+      let dzEst;
+      let isEdge = false;
 
-    // 5. 24 bolas de Navidad 3D
-    const ornamentCount = 24;
+      if (i < 125) {
+        const r = Math.pow(Math.random(), 0.7);
+        x = (v1.x + (v2.x - v1.x) * mix) * r;
+        y = centroEstrellaY + (v1.y + (v2.y - v1.y) * mix) * r;
+        dzEst = (1 - r) * 11 * s * (Math.random() < 0.5 ? 1 : -1);
+      } else {
+        isEdge = true;
+        x = v1.x + (v2.x - v1.x) * mix;
+        y = centroEstrellaY + (v1.y + (v2.y - v1.y) * mix);
+        dzEst = (Math.random() - 0.5) * 4 * s;
+      }
+      treePoints.push({
+        x,
+        y,
+        z: dzEst,
+        color: isEdge ? '#ffffff' : pick(pal.star),
+        size: isEdge ? 1.9 + Math.random() * 0.8 : 1.7 + Math.random() * 0.85,
+        glow: true,
+        tag: 'star',
+        alturaNorm: 1,
+      });
+    }
+    const starAnchor = { x: 0, y: centroEstrellaY, z: 0 };
+
+    // 6. Bolas navideñas orgánicas colgadas de las ramas de los 8 pisos (26 bolas variadas)
+    const tierBallCounts = [5, 5, 4, 4, 3, 3, 2];
+    const shapePool = ['classic', 'classic', 'classic', 'teardrop', 'teardrop', 'onion'];
     const goldenAngle = Math.PI * (3 - Math.sqrt(5));
-    for (let i = 0; i < ornamentCount; i++) {
-      const frac = (i + 0.5) / ornamentCount;
-      const t = 0.16 + Math.pow(frac, 0.78) * 0.77;
-      const angle = i * goldenAngle * 2.1 + 0.35;
-      const shellR = treeEnvelopeRadius(t, s) * 0.96 + 8 * s;
-      const cx = Math.cos(angle) * shellR;
-      const cz = Math.sin(angle) * shellR;
-      const cy = topY + t * treeH + 4 * s;
-      const radius = (9.8 + t * 5.2) * s;
-      const colorSet = pal.ornaments[i % pal.ornaments.length];
+    let ornId = 0;
 
-      ornaments.push({
-        id: i,
-        x: cx,
-        y: cy,
-        z: cz,
-        radius,
-        color: colorSet.main,
-        flareColor: colorSet.flare,
-        points: buildOrnamentSpherePoints(cx, cy, cz, radius, colorSet, s),
-      });
+    for (let tierIdx = 0; tierIdx < tierBallCounts.length; tierIdx++) {
+      const countInTier = tierBallCounts[tierIdx];
+      const baseAngleOffset = tierIdx * 1.17 + 0.25;
+
+      for (let k = 0; k < countInTier; k++) {
+        let bestPos = null;
+        const baseT = (tierIdx + 0.08 + Math.random() * 0.34) / TREE_TIERS;
+        const radius = clamp(((11.8 - baseT * 4.2) + (Math.random() - 0.5) * 2.8) * s, 6.2 * s, 13.4 * s);
+
+        // Buscar posición orgánica en la falda de la rama sin solapamiento con bolas vecinas
+        for (let attempt = 0; attempt < 14; attempt++) {
+          const tCand = (tierIdx + 0.06 + Math.random() * 0.36) / TREE_TIERS;
+          const slotAngle = baseAngleOffset + (k / countInTier) * Math.PI * 2 + (Math.random() - 0.5) * 0.52 + attempt * goldenAngle * 0.15;
+          const branchWave = 1 + 0.055 * Math.sin(slotAngle * (5 + tierIdx) + tierIdx * 1.45);
+          const droop = (3.0 + Math.random() * 4.5) * s;
+          const nestle = 0.91 + Math.random() * 0.13;
+          const shellR = eightTierRadius(tCand) * 125 * s * branchWave * nestle + radius * 0.34;
+          const cx = Math.cos(slotAngle) * shellR;
+          const cz = Math.sin(slotAngle) * shellR;
+          const cy = (135 - tCand * 330) * s + droop;
+
+          let overlaps = false;
+          for (let m = 0; m < ornaments.length; m++) {
+            const other = ornaments[m];
+            const dist = Math.hypot(cx - other.x, cy - other.y, cz - other.z);
+            if (dist < (radius + other.radius) * 1.95) {
+              overlaps = true;
+              break;
+            }
+          }
+          bestPos = { cx, cy, cz, tCand };
+          if (!overlaps) break;
+        }
+
+        const shape = shapePool[(ornId + Math.floor(Math.random() * 2)) % shapePool.length];
+        const decorated = ornId % 2 === 0;
+        const colorSet = pal.ornaments[(ornId + (tierIdx % 2)) % pal.ornaments.length];
+        const topFactor = shape === 'teardrop' ? 1.16 : shape === 'onion' ? 0.9 : 1.02;
+
+        ornaments.push({
+          id: ornId,
+          x: bestPos.cx,
+          y: bestPos.cy,
+          z: bestPos.cz,
+          capY: bestPos.cy - radius * topFactor,
+          alturaNorm: bestPos.tCand,
+          swayPhase: Math.random() * Math.PI * 2,
+          swayAmp: (0.9 + Math.random() * 1.2) * s,
+          radius,
+          color: colorSet.main,
+          flareColor: colorSet.flare,
+          points: buildOrnamentSpherePoints(bestPos.cx, bestPos.cy, bestPos.cz, radius, colorSet, s, shape, decorated),
+        });
+        ornId++;
+      }
     }
 
-    // 6. Anillos de suelo y polvo estelar
+    // 7. Anillos de suelo ondulantes
     const groundCount = 380;
     for (let i = 0; i < groundCount; i++) {
       const ring = i % 4;
-      const radius = (88 + ring * 34 + Math.random() * 10) * s;
-      const angle = (i / groundCount) * Math.PI * 2 * 5 + Math.random() * 0.25;
+      const radius = (85 + ring * 38 + Math.random() * 8) * s;
+      const angle = (i / groundCount) * Math.PI * 2 * 5;
       treePoints.push({
         x: Math.cos(angle) * radius,
-        y: 194 * s,
+        y: 192 * s,
         z: Math.sin(angle) * radius,
         color: pal.ground[i % pal.ground.length],
         size: 1.7,
         glow: true,
         tag: 'ground',
+        alturaNorm: 0,
       });
     }
 
-    const magicCount = 140;
+    // 8. Espiral mágica orbitando alrededor del árbol
+    const magicCount = 130;
     for (let i = 0; i < magicCount; i++) {
       const t = i / magicCount;
-      const angle = t * Math.PI * 6;
-      const radius = (115 + Math.sin(t * Math.PI) * 58 + (Math.random() - 0.5) * 28) * s;
+      const angle = t * Math.PI * 7.5;
+      const radius = (150 * (1 - t * 0.72) + Math.sin(t * Math.PI) * 34) * s;
       treePoints.push({
         x: Math.cos(angle) * radius,
-        y: (176 - t * 385) * s,
+        y: (185 - t * 405) * s,
         z: Math.sin(angle) * radius,
         color: pal.magic[i % pal.magic.length],
-        size: 1.85 + Math.random() * 1.0,
+        size: 1.85 + Math.random() * 0.9,
         glow: true,
         tag: 'magic',
+        alturaNorm: t,
       });
     }
 
@@ -1520,7 +1678,7 @@ requestAnimationFrame(animate);
   }
 
   global.ChristmasTreeMock = {
-    build: buildMockChristmasTree,
+    build: buildEightTierChristmasTree,
     buildOrnamentSpherePoints,
   };
 
@@ -1670,7 +1828,7 @@ requestAnimationFrame(animate);
     meltingOrnaments: 3.1,
   };
 
-  let treeProvider = (scale, pal) => buildMockChristmasTree(scale, pal);
+  let treeProvider = (scale, pal) => buildEightTierChristmasTree(scale, pal);
 
   let navTime = 0;
   let navLastPerfNow = performance.now();
@@ -1730,6 +1888,8 @@ requestAnimationFrame(animate);
       this.size = pt.glow ? pt.size * 3.0 : pt.size * 2.15;
       this.phase = Math.random() * Math.PI * 2;
       this.speed = 0.03 + Math.random() * 0.04;
+      this.alturaNorm = typeof pt.alturaNorm === 'number' ? pt.alturaNorm : 0;
+      this.scaleUnit = s;
 
       this.groundDist = this.tag === 'ground' ? Math.hypot(pt.x, pt.z) * 0.07 : 0;
       this.orbitAngle = Math.atan2(pt.z, pt.x);
@@ -1824,6 +1984,13 @@ requestAnimationFrame(animate);
           animY = this.oy + Math.sin(t * 1.35 + this.phase) * 22;
         } else {
           animY += floatY;
+          // Suave balanceo de brisa hacia la copa (fiel al motor del árbol de 8 niveles)
+          animX += Math.sin(t * 1.15 + this.alturaNorm * 3.0) * (1.1 + this.alturaNorm * 2.4) * this.scaleUnit;
+          if (this.tag === 'star') {
+            animY += Math.sin(t * 2.2) * 1.5 * this.scaleUnit;
+          } else if (this.tag === 'light') {
+            sizeMult = 0.8 + 0.36 * Math.sin(t * 3.2 + this.phase);
+          }
         }
 
         if (scenePhase === 'vanishing-tree') {
@@ -1929,6 +2096,12 @@ requestAnimationFrame(animate);
       this.ballX = ornamentMeta.x;
       this.ballY = ornamentMeta.y;
       this.ballZ = ornamentMeta.z;
+      this.alturaNorm = typeof ornamentMeta.alturaNorm === 'number' ? ornamentMeta.alturaNorm : 0.4;
+      this.swayPhase = ornamentMeta.swayPhase || 0;
+      this.swayAmp = ornamentMeta.swayAmp || 1.2 * s;
+      this.scaleUnit = s;
+      const capY = typeof ornamentMeta.capY === 'number' ? ornamentMeta.capY : ornamentMeta.y - ornamentMeta.radius;
+      this.pendulumWeight = clamp((originPt.y - capY) / Math.max(1, ornamentMeta.radius * 2), 0, 1.25);
 
       this.ox = originPt.x;
       this.oy = originPt.y;
@@ -2056,6 +2229,11 @@ requestAnimationFrame(animate);
       } else if (scenePhase === 'tree' || scenePhase === 'vanishing-tree') {
         this.blend = 0;
         this.opacity = 1;
+        const breezeFactor = scenePhase === 'vanishing-tree' ? clamp(1 - phaseElapsed / 0.9, 0, 1) : 1;
+        const treeBreeze = Math.sin(t * 1.15 + this.alturaNorm * 3.0) * (1.1 + this.alturaNorm * 2.4) * this.scaleUnit;
+        const pendulum = Math.sin(t * 1.75 + this.swayPhase) * this.swayAmp * this.pendulumWeight;
+        animX += (treeBreeze + pendulum) * breezeFactor;
+        animZ += Math.cos(t * 1.45 + this.swayPhase) * this.swayAmp * 0.45 * this.pendulumWeight * breezeFactor;
         animY += floatY + (scenePhase === 'vanishing-tree' ? ornamentHoverY[this.ornamentId] : 0);
       } else if (scenePhase === 'holding-ornaments') {
         this.blend = 0;
@@ -2370,7 +2548,13 @@ requestAnimationFrame(animate);
   }
 
   function syncNavidadStateLabel() {
-    if (activeScene !== 'navidad' || !statState) return;
+    if (!statState) return;
+    if (activeScene === 'gift') {
+      const base = giftIsOpen ? 'ABIERTO' : turboMode ? 'TURBO' : 'REGALO 3D';
+      statState.textContent = isMusicPlaying() ? `${base} · ♪` : base;
+      return;
+    }
+    if (activeScene !== 'navidad') return;
     const stateLabels = {
       'morph-from-reindeer': 'MORPH 3D',
       tree: 'ÁRBOL 3D',
@@ -2435,9 +2619,13 @@ requestAnimationFrame(animate);
     });
 
     if (activeScene === 'navidad' && brandSubtitleEl) {
+      const morphText =
+        morphOriginScene === 'gift'
+          ? 'Transformando el regalo en el árbol de Navidad...'
+          : 'Transformando el reno en el árbol de Navidad...';
       const labels = {
-        'morph-from-reindeer': 'Transformando el reno en el árbol de Navidad...',
-        tree: 'Árbol de Navidad 3D · Listo para la transformación',
+        'morph-from-reindeer': morphText,
+        tree: 'Árbol 8 Niveles · Bolas orgánicas listas para la transformación',
         'vanishing-tree': 'Fase 1 · El árbol se desvanece en polvo estelar...',
         'holding-ornaments': 'Fase 2 · Las bolas de Navidad quedan suspendidas...',
         'melting-ornaments': 'Fase 3 · Las bolas se disuelven y se funden...',
@@ -2504,6 +2692,10 @@ requestAnimationFrame(animate);
         x: orn.x,
         y: orn.y,
         z: orn.z,
+        capY: typeof orn.capY === 'number' ? orn.capY : orn.y - (orn.radius || 11 * s),
+        alturaNorm: typeof orn.alturaNorm === 'number' ? orn.alturaNorm : 0.4,
+        swayPhase: typeof orn.swayPhase === 'number' ? orn.swayPhase : idx * 0.9,
+        swayAmp: typeof orn.swayAmp === 'number' ? orn.swayAmp : 1.1 * s,
         radius: orn.radius || 11 * s,
         color: orn.color || '#ffd000',
         flareColor,
@@ -2632,13 +2824,16 @@ requestAnimationFrame(animate);
         starAlpha = clamp(1 - (phaseElapsed - 1.05) / 0.85, 0, 0.92);
       }
       if (starAlpha > 0.02) {
+        const sUnit = Math.min(width, height) / 740;
+        const starSwayX = Math.sin(navTime * 1.15 + 3.0) * 3.5 * sUnit;
+        const starBobY = Math.sin(navTime * 2.2) * 1.5 * sUnit;
         const starR =
           (pulseEnabled ? 62 + Math.sin(navTime * 3.4) * 14 : 58) +
           treeArriveFlash * 42 +
           bassEnergy * 24;
         draw3DFlareSprite(
-          starAnchor.x,
-          starAnchor.y + floatY,
+          starAnchor.x + starSwayX,
+          starAnchor.y + floatY + starBobY,
           starAnchor.z,
           starR,
           starFlareSprite,
@@ -2692,8 +2887,19 @@ requestAnimationFrame(animate);
           }
 
           if (flareAlpha > 0.02) {
+            const sUnit = Math.min(width, height) / 740;
+            const swayFactor =
+              scenePhase === 'tree'
+                ? 1
+                : scenePhase === 'vanishing-tree'
+                  ? clamp(1 - phaseElapsed / 0.9, 0, 1)
+                  : 0;
+            const ornSwayX =
+              (Math.sin(navTime * 1.15 + orn.alturaNorm * 3.0) * (1.1 + orn.alturaNorm * 2.4) * sUnit +
+                Math.sin(navTime * 1.75 + orn.swayPhase) * orn.swayAmp * 0.55) *
+              swayFactor;
             draw3DFlareSprite(
-              orn.x,
+              orn.x + ornSwayX,
               orn.y + floatY + extraY,
               orn.z,
               flareRadius,
@@ -2895,9 +3101,1059 @@ requestAnimationFrame(animate);
     }
   }
 
+  // -------------------- ESCENA REGALO 3D PREMIUM OPTIMIZADA --------------------
+  const GIFT_THEMES = {
+    classic: {
+      bg: '#080611',
+      glowCss:
+        'radial-gradient(circle, rgba(235, 24, 58, 0.2) 0%, rgba(255, 204, 72, 0.09) 46%, transparent 72%)',
+      box: ['#a80922', '#c80e2b', '#e21636', '#f22444'],
+      boxDark: ['#6e0516', '#8a081d'],
+      foil: ['#ffd978', '#ff99a8'],
+      edge: ['#ff6b84', '#ffb0be'],
+      ribbon: ['#cf8f12', '#f2b829', '#ffd45c'],
+      ribbonDeep: ['#8c5b08', '#ad740d'],
+      ribbonTrim: ['#fff3c4', '#ffe58f'],
+      glint: ['#ffffff', '#fff6cc', '#ffdf73'],
+      star: ['#ffffff', '#fff4c2', '#ffd24c', '#ffae2b'],
+      lining: ['#470713', '#8c3b14', '#d99826'],
+      ground: ['#ffd15c', '#e81c3e', '#ff859b'],
+      magic: ['#ffd966', '#fff4c2', '#ff4d6d'],
+      flare: 'rgba(255, 204, 72, 0.68)',
+    },
+    aurora: {
+      bg: '#030812',
+      glowCss:
+        'radial-gradient(circle, rgba(56, 214, 232, 0.2) 0%, rgba(120, 80, 255, 0.1) 46%, transparent 72%)',
+      box: ['#0d3660', '#16528a', '#2173b8', '#3096de'],
+      boxDark: ['#071e38', '#0c2c4f'],
+      foil: ['#a8f5ff', '#c77dff'],
+      edge: ['#7adcf5', '#cef6ff'],
+      ribbon: ['#56d6eb', '#99f2ff', '#d9fcff'],
+      ribbonDeep: ['#1d7a96', '#2e9cb8'],
+      ribbonTrim: ['#ffffff', '#d4fbff'],
+      glint: ['#ffffff', '#b8f7ff', '#c77dff'],
+      star: ['#ffffff', '#d6fbff', '#80ffdb', '#56d6eb'],
+      lining: ['#09213b', '#1c4f7a', '#56d6eb'],
+      ground: ['#38d6e8', '#78c9ba', '#9d4edd'],
+      magic: ['#80ffdb', '#38f2ff', '#ffffff'],
+      flare: 'rgba(128, 255, 219, 0.68)',
+    },
+    cyber: {
+      bg: '#080310',
+      glowCss:
+        'radial-gradient(circle, rgba(224, 58, 140, 0.22) 0%, rgba(0, 245, 212, 0.1) 46%, transparent 72%)',
+      box: ['#5a0c4a', '#851466', '#b81f7b', '#e63392'],
+      boxDark: ['#36062e', '#4f0942'],
+      foil: ['#00f5d4', '#fee440'],
+      edge: ['#ff7ac2', '#66ffee'],
+      ribbon: ['#00cfb5', '#00f5d4', '#fee440'],
+      ribbonDeep: ['#007a6b', '#009e8a'],
+      ribbonTrim: ['#ffffff', '#fff299'],
+      glint: ['#ffffff', '#fee440', '#72ffec'],
+      star: ['#ffffff', '#fff5a8', '#00f5d4', '#ff5cb0'],
+      lining: ['#2a0530', '#6e0d57', '#00f5d4'],
+      ground: ['#ff2e93', '#00f5d4', '#fee440'],
+      magic: ['#00f5d4', '#fee440', '#ff2e93'],
+      flare: 'rgba(0, 245, 212, 0.68)',
+    },
+    emerald: {
+      bg: '#030b08',
+      glowCss:
+        'radial-gradient(circle, rgba(30, 209, 126, 0.2) 0%, rgba(232, 190, 66, 0.1) 46%, transparent 72%)',
+      box: ['#09472a', '#10693e', '#188f54', '#23b56c'],
+      boxDark: ['#042917', '#083b22'],
+      foil: ['#ffe48a', '#7cf2b8'],
+      edge: ['#68f0ad', '#ffe89e'],
+      ribbon: ['#c99518', '#eab938', '#ffe17d'],
+      ribbonDeep: ['#7d590a', '#a3750e'],
+      ribbonTrim: ['#fff8d6', '#ffecad'],
+      glint: ['#fff8d6', '#ffffff', '#6bf2b2'],
+      star: ['#ffffff', '#fff6cc', '#ffd966', '#52e8a1'],
+      lining: ['#052616', '#215938', '#e8be42'],
+      ground: ['#1ed17e', '#e8be42', '#52e8a1'],
+      magic: ['#ffd966', '#52e8a1', '#ffffff'],
+      flare: 'rgba(232, 196, 84, 0.68)',
+    },
+  };
+
+  // Caché de sprites circulares nítidos para el regalo (evita cuadrados crudos y 0 arc() por frame)
+  const giftDotCache = new Map();
+  function getGiftDotSprite(color, glow) {
+    const key = color + (glow ? '_gg' : '_gd');
+    const cached = giftDotCache.get(key);
+    if (cached) return cached;
+
+    const size = glow ? 22 : 12;
+    const half = size * 0.5;
+    const off = document.createElement('canvas');
+    off.width = size;
+    off.height = size;
+    const octx = off.getContext('2d');
+
+    const grad = octx.createRadialGradient(half, half, 0, half, half, half);
+    if (glow) {
+      grad.addColorStop(0, '#ffffff');
+      grad.addColorStop(0.28, color);
+      grad.addColorStop(0.62, color + '55');
+      grad.addColorStop(1, 'rgba(0,0,0,0)');
+    } else {
+      grad.addColorStop(0, color);
+      grad.addColorStop(0.62, color);
+      grad.addColorStop(0.88, color + '88');
+      grad.addColorStop(1, 'rgba(0,0,0,0)');
+    }
+    octx.fillStyle = grad;
+    octx.fillRect(0, 0, size, size);
+
+    giftDotCache.set(key, off);
+    return off;
+  }
+
+  // 12 normales 3D: 0..5 caja base, 6..11 tapa (Front -Z, Back +Z, Right +X, Left -X, Top -Y, Bottom +Y)
+  const GIFT_BASE_NORMALS = [
+    [0, 0, -1],
+    [0, 0, 1],
+    [1, 0, 0],
+    [-1, 0, 0],
+    [0, -1, 0],
+    [0, 1, 0],
+  ];
+  const giftFaceFront = new Uint8Array(12);
+  const giftFaceShade = new Float32Array(12);
+
+  let giftParticles = [];
+  let giftGlintParticles = [];
+  // Listas pre-alocadas reutilizadas en cada frame (0 GC allocations, 0 sort)
+  let giftBackList = [];
+  let giftInteriorList = [];
+  let giftFrontList = [];
+  let giftTopList = [];
+
+  let giftUnitScale = 1;
+  let giftHalfSide = 96;
+  let giftLidHalf = 104;
+  let giftBoxTopY = -66;
+  let giftBoxBotY = 112;
+  let giftLidTopY = -92;
+  let giftLidBotY = -58;
+  let giftProgress = 1.45;
+  let giftIsOpen = false;
+  let giftOpenBlend = 0;
+  let giftTime = 0;
+  let giftLastPerfNow = performance.now();
+  let giftFpsTimer = performance.now();
+  let giftFrameCount = 0;
+  let morphOriginScene = 'reindeer';
+
+  function makeGiftParticle(x, y, z, color, size, tag, isLid, isGlint, faceId, formDelay, s) {
+    const startAng = Math.atan2(z, x) + (Math.random() - 0.5) * 1.4;
+    const startRad = (240 + Math.random() * 260) * s;
+    return {
+      ox: x,
+      oy: y,
+      oz: z,
+      ix: Math.cos(startAng) * startRad,
+      iy: y + (Math.random() - 0.5) * 320 * s,
+      iz: Math.sin(startAng) * startRad,
+      dx: 0,
+      dy: 0,
+      dz: 0,
+      vx: 0,
+      vy: 0,
+      vz: 0,
+      wx: x,
+      wy: y,
+      wz: z,
+      sx: 0,
+      sy: 0,
+      rz: 0,
+      drawSz: size,
+      alpha: 1,
+      visible: true,
+      color,
+      sprite: getGiftDotSprite(color, isGlint || tag === 'star' || tag === 'magic'),
+      size: (isGlint || tag === 'star' || tag === 'magic') ? size * 2.35 : size * 1.68,
+      baseSize: size,
+      tag,
+      isLid,
+      isGlint,
+      faceId,
+      formDelay,
+      swirlDir: Math.random() < 0.5 ? 1 : -1,
+      phase: Math.random() * Math.PI * 2,
+      orbitAngle: Math.atan2(z, x),
+      orbitRadius: Math.hypot(x, z),
+      orbitSpeed: (0.011 + Math.random() * 0.012) * (Math.random() < 0.5 ? 1 : -1),
+      burstSpeed: (0.52 + Math.random() * 0.85),
+    };
+  }
+
+  function pushGiftParticle(pt) {
+    giftParticles.push(pt);
+    if (pt.isGlint) {
+      giftGlintParticles.push(pt);
+    }
+  }
+
+  function updateGiftOpenUI() {
+    if (giftOpenLabel) {
+      giftOpenLabel.textContent = giftIsOpen ? 'Cerrar Regalo' : 'Abrir Regalo';
+    }
+    if (btnGiftOpen) {
+      btnGiftOpen.classList.toggle('active', giftIsOpen);
+    }
+    if (activeScene === 'gift' && brandSubtitleEl) {
+      if (giftProgress < 1.32) {
+        brandSubtitleEl.textContent = 'Ensamblando regalo navideño en 3D...';
+      } else if (giftIsOpen) {
+        brandSubtitleEl.textContent = '¡Regalo abierto! Estrella dorada y polvo mágico 3D';
+      } else {
+        brandSubtitleEl.textContent = 'Regalo Navideño 3D · Pulsa "Abrir Regalo" o tecla G';
+      }
+    }
+    syncNavidadStateLabel();
+  }
+
+  function toggleGiftOpen() {
+    giftIsOpen = !giftIsOpen;
+    if (giftIsOpen) {
+      camera.shake = 5.5;
+      shockwaves.push({
+        x: width * 0.5,
+        y: height * 0.43,
+        radius: 14,
+        maxRadius: Math.min(width, height) * 0.44,
+        alpha: 0.58,
+      });
+    }
+    updateGiftOpenUI();
+  }
+
+  function buildGiftScene(sourceSnapshot = null, replayFormation = false) {
+    const pal = GIFT_THEMES[currentTheme] || GIFT_THEMES.classic;
+    const s = Math.min(width, height) / 720;
+
+    // Proporciones de caja de regalo de lujo en 2 piezas (base + tapa más ancha)
+    const half = 94 * s;
+    const lidHalf = 102 * s;
+    const boxTopY = -64 * s;
+    const boxBotY = 112 * s;
+    const lidTopY = -92 * s;
+    const lidBotY = -56 * s;
+    const ribbonHalf = 14.5 * s;
+    const ribbonLift = 1.8 * s;
+
+    giftUnitScale = s;
+    giftHalfSide = half;
+    giftLidHalf = lidHalf;
+    giftBoxTopY = boxTopY;
+    giftBoxBotY = boxBotY;
+    giftLidTopY = lidTopY;
+    giftLidBotY = lidBotY;
+
+    giftParticles = [];
+    giftGlintParticles = [];
+
+    // 1. CAJA BASE: 4 paredes laterales (1.840 partículas) + base inferior (200)
+    const wallCount = 1840;
+    for (let i = 0; i < wallCount; i++) {
+      const side = i % 4; // 0: Front(-Z), 1: Back(+Z), 2: Right(+X), 3: Left(-X)
+      const u = Math.random() * 2 - 1;
+      const v = Math.random(); // 0 = abajo, 1 = arriba
+      const y = boxBotY - v * (boxBotY - boxTopY);
+      const horiz = u * half;
+
+      const onRibbon = Math.abs(horiz) < ribbonHalf;
+      const onRibbonEdge = onRibbon && Math.abs(horiz) > ribbonHalf - 2.3 * s;
+      // Patrón foil sutil en diagonal sobre el papel de regalo
+      const foilCheck = !onRibbon && Math.abs(((horiz + y) / (26 * s)) % 1) < 0.08 && Math.random() < 0.22;
+      const nearTopShadow = v > 0.88 && !onRibbon; // Sombra sutil bajo el borde de la tapa
+
+      const outDist = half + (onRibbon ? ribbonLift : 0);
+      let x = 0;
+      let z = 0;
+      if (side === 0) {
+        x = horiz;
+        z = -outDist;
+      } else if (side === 1) {
+        x = horiz;
+        z = outDist;
+      } else if (side === 2) {
+        x = outDist;
+        z = horiz;
+      } else {
+        x = -outDist;
+        z = horiz;
+      }
+
+      const isGlint = (onRibbon && Math.random() < 0.05) || (foilCheck && Math.random() < 0.25);
+      const color = isGlint
+        ? pick(pal.glint)
+        : onRibbonEdge
+          ? pick(pal.ribbonTrim)
+          : onRibbon
+            ? pick(pal.ribbon)
+            : foilCheck
+              ? pick(pal.foil)
+              : nearTopShadow
+                ? pick(pal.boxDark)
+                : pick(pal.box);
+      const size = onRibbon ? 2.5 + Math.random() * 0.85 : 2.25 + Math.random() * 0.8;
+      const delay = 0.05 + v * 0.24 + (onRibbon ? 0.14 : 0);
+      pushGiftParticle(makeGiftParticle(x, y, z, color, size, onRibbon ? 'ribbon' : 'box', false, isGlint, side, delay, s));
+    }
+
+    // Fondo de la caja base (faceId = 5)
+    for (let i = 0; i < 200; i++) {
+      const x = (Math.random() * 2 - 1) * half;
+      const z = (Math.random() * 2 - 1) * half;
+      const onRibbon = Math.abs(x) < ribbonHalf || Math.abs(z) < ribbonHalf;
+      const color = onRibbon ? pick(pal.ribbonDeep) : pick(pal.boxDark);
+      pushGiftParticle(makeGiftParticle(x, boxBotY, z, color, 2.2, onRibbon ? 'ribbon' : 'box', false, false, 5, 0.02, s));
+    }
+
+    // Revestimiento dorado interior cálido (visible al abrir la tapa)
+    for (let i = 0; i < 180; i++) {
+      const side = i % 4;
+      const u = (Math.random() * 2 - 1) * (half - 4 * s);
+      const y = boxTopY + Math.random() * 58 * s;
+      const innerR = half - 4.5 * s;
+      const x = side === 2 ? innerR : side === 3 ? -innerR : u;
+      const z = side === 0 ? -innerR : side === 1 ? innerR : u;
+      const color = pick(pal.lining);
+      pushGiftParticle(makeGiftParticle(x, y, z, color, 2.1, 'lining', false, false, -1, 0.2, s));
+    }
+
+    // 2. TAPA SOBRESALIENTE DE LUJO (isLid = true, faceId = 6..10)
+    // Panel superior de la tapa (faceId = 10 -> Top -Y)
+    for (let i = 0; i < 620; i++) {
+      const x = (Math.random() * 2 - 1) * lidHalf;
+      const z = (Math.random() * 2 - 1) * lidHalf;
+      const onRibbonX = Math.abs(x) < ribbonHalf;
+      const onRibbonZ = Math.abs(z) < ribbonHalf;
+      const onRibbon = onRibbonX || onRibbonZ;
+      const onEdge =
+        (onRibbonX && !onRibbonZ && Math.abs(x) > ribbonHalf - 2.3 * s) ||
+        (onRibbonZ && !onRibbonX && Math.abs(z) > ribbonHalf - 2.3 * s);
+      const y = lidTopY - (onRibbon ? ribbonLift : 0);
+      const isGlint = onRibbon && Math.random() < 0.07;
+      const color = isGlint
+        ? pick(pal.glint)
+        : onEdge
+          ? pick(pal.ribbonTrim)
+          : onRibbon
+            ? pick(pal.ribbon)
+            : pick(pal.box);
+      const size = onRibbon ? 2.55 + Math.random() * 0.85 : 2.3 + Math.random() * 0.75;
+      pushGiftParticle(makeGiftParticle(x, y, z, color, size, onRibbon ? 'ribbon' : 'lid', true, isGlint, 10, 0.34 + (onRibbon ? 0.1 : 0), s));
+    }
+
+    // 4 faldones laterales de la tapa sobresaliente (faceId = 6..9)
+    for (let i = 0; i < 420; i++) {
+      const side = i % 4;
+      const horiz = (Math.random() * 2 - 1) * lidHalf;
+      const y = lidTopY + Math.random() * (lidBotY - lidTopY);
+      const onRibbon = Math.abs(horiz) < ribbonHalf;
+      const onEdge = onRibbon && Math.abs(horiz) > ribbonHalf - 2.2 * s;
+      const outDist = lidHalf + (onRibbon ? ribbonLift : 0);
+      let x = 0;
+      let z = 0;
+      if (side === 0) {
+        x = horiz;
+        z = -outDist;
+      } else if (side === 1) {
+        x = horiz;
+        z = outDist;
+      } else if (side === 2) {
+        x = outDist;
+        z = horiz;
+      } else {
+        x = -outDist;
+        z = horiz;
+      }
+      const isGlint = onRibbon && Math.random() < 0.05;
+      const color = isGlint ? pick(pal.glint) : onEdge ? pick(pal.ribbonTrim) : onRibbon ? pick(pal.ribbon) : pick(pal.box);
+      pushGiftParticle(makeGiftParticle(x, y, z, color, onRibbon ? 2.45 : 2.25, onRibbon ? 'ribbon' : 'lid', true, isGlint, 6 + side, 0.32, s));
+    }
+
+    // Aristas nítidas (base + bisel sobresaliente de la tapa) -> 320 partículas
+    function addBoxEdge(x1, y1, z1, x2, y2, z2, count, isLid, faceId, delay) {
+      for (let k = 0; k < count; k++) {
+        const u = Math.random();
+        const x = x1 + (x2 - x1) * u;
+        const y = y1 + (y2 - y1) * u;
+        const z = z1 + (z2 - z1) * u;
+        const onRib =
+          (Math.abs(x) < ribbonHalf && Math.abs(z) > half * 0.85) ||
+          (Math.abs(z) < ribbonHalf && Math.abs(x) > half * 0.85);
+        const color = onRib ? pick(pal.ribbonTrim) : pick(pal.edge);
+        pushGiftParticle(makeGiftParticle(x, y, z, color, 2.2 + Math.random() * 0.5, 'edge', isLid, false, faceId, delay, s));
+      }
+    }
+
+    // 4 esquinas verticales de la base + borde inferior
+    addBoxEdge(-half, boxTopY, -half, -half, boxBotY, -half, 22, false, -1, 0.22);
+    addBoxEdge(half, boxTopY, -half, half, boxBotY, -half, 22, false, -1, 0.22);
+    addBoxEdge(-half, boxTopY, half, -half, boxBotY, half, 22, false, -1, 0.22);
+    addBoxEdge(half, boxTopY, half, half, boxBotY, half, 22, false, -1, 0.22);
+    addBoxEdge(-half, boxBotY, -half, half, boxBotY, -half, 18, false, 0, 0.12);
+    addBoxEdge(-half, boxBotY, half, half, boxBotY, half, 18, false, 1, 0.12);
+    addBoxEdge(half, boxBotY, -half, half, boxBotY, half, 18, false, 2, 0.12);
+    addBoxEdge(-half, boxBotY, -half, -half, boxBotY, half, 18, false, 3, 0.12);
+
+    // Bordes superior e inferior de la tapa sobresaliente (crea el escalón 3D icónico de caja real)
+    addBoxEdge(-lidHalf, lidTopY, -lidHalf, lidHalf, lidTopY, -lidHalf, 20, true, 10, 0.42);
+    addBoxEdge(-lidHalf, lidTopY, lidHalf, lidHalf, lidTopY, lidHalf, 20, true, 10, 0.42);
+    addBoxEdge(lidHalf, lidTopY, -lidHalf, lidHalf, lidTopY, lidHalf, 20, true, 10, 0.42);
+    addBoxEdge(-lidHalf, lidTopY, -lidHalf, -lidHalf, lidTopY, lidHalf, 20, true, 10, 0.42);
+    addBoxEdge(-lidHalf, lidBotY, -lidHalf, lidHalf, lidBotY, -lidHalf, 20, true, 6, 0.38);
+    addBoxEdge(-lidHalf, lidBotY, lidHalf, lidHalf, lidBotY, lidHalf, 20, true, 7, 0.38);
+    addBoxEdge(lidHalf, lidBotY, -lidHalf, lidHalf, lidBotY, lidHalf, 20, true, 8, 0.38);
+    addBoxEdge(-lidHalf, lidBotY, -lidHalf, -lidHalf, lidBotY, lidHalf, 20, true, 9, 0.38);
+
+    // 3. LAZO DE SEDA 3D ESCULTÓRICO (6 pétalos en cinta real + 2 colas ondulantes + nudo central)
+    const bowLoops = [
+      // 4 grandes lazos mariposa principales
+      { yaw: 0.34, len: 78 * s, height: 52 * s, width: 15.5 * s, count: 195 },
+      { yaw: Math.PI - 0.34, len: 78 * s, height: 52 * s, width: 15.5 * s, count: 195 },
+      { yaw: Math.PI + 0.34, len: 78 * s, height: 52 * s, width: 15.5 * s, count: 195 },
+      { yaw: -0.34, len: 78 * s, height: 52 * s, width: 15.5 * s, count: 195 },
+      // 2 lazos interiores elevados para volumen completo en 360°
+      { yaw: Math.PI * 0.5, len: 52 * s, height: 48 * s, width: 13 * s, count: 130 },
+      { yaw: -Math.PI * 0.5, len: 52 * s, height: 48 * s, width: 13 * s, count: 130 },
+    ];
+
+    for (let l = 0; l < bowLoops.length; l++) {
+      const loop = bowLoops[l];
+      const cosYaw = Math.cos(loop.yaw);
+      const sinYaw = Math.sin(loop.yaw);
+      for (let i = 0; i < loop.count; i++) {
+        const u = (i + Math.random()) / loop.count;
+        const a = u * Math.PI * 2;
+        const v = Math.random() * 2 - 1; // Ancho de la cinta perpendicular al lazo
+        const pinch = 0.24 + 0.76 * Math.sin(u * Math.PI);
+
+        // Curva paramétrica cerrada con arco superior pleno y ventana interior limpia
+        const r = loop.len * 0.5 * (1 - Math.cos(a));
+        const h = loop.height * (0.36 * (1 - Math.cos(a)) + 0.34 * Math.sin(a));
+        const lx = r;
+        const ly = lidTopY - 4 * s - h;
+        const lz = v * loop.width * pinch;
+
+        // Ligero alabeo natural de seda en el borde exterior
+        const twist = Math.sin(a) * v * 2.2 * s;
+        const wx = lx * cosYaw - lz * sinYaw;
+        const wz = lz * cosYaw + lx * sinYaw;
+        const wy = ly + twist;
+
+        const isTrim = Math.abs(v) > 0.76;
+        const isCrest = a > 0.28 * Math.PI && a < 1.12 * Math.PI;
+        const isFold = r < loop.len * 0.22;
+        const isGlint = (isTrim || isCrest) && Math.random() < 0.1;
+
+        const color = isGlint
+          ? pick(pal.glint)
+          : isTrim
+            ? pick(pal.ribbonTrim)
+            : isFold
+              ? pick(pal.ribbonDeep)
+              : pick(pal.ribbon);
+        const size = isTrim ? 2.55 : isCrest ? 2.65 : 2.35;
+        pushGiftParticle(makeGiftParticle(wx, wy, wz, color, size, 'bow', true, isGlint, -1, 0.52 + u * 0.18, s));
+      }
+    }
+
+    // 2 colas de cinta ondulantes cayendo hacia las esquinas frontales de la tapa (220 partículas)
+    const tailConfigs = [
+      { yaw: -0.78, curveSign: 1 },
+      { yaw: -Math.PI + 0.78, curveSign: -1 },
+    ];
+    for (let tc = 0; tc < tailConfigs.length; tc++) {
+      const cfg = tailConfigs[tc];
+      const cosT = Math.cos(cfg.yaw);
+      const sinT = Math.sin(cfg.yaw);
+      for (let i = 0; i < 110; i++) {
+        const u = Math.random(); // 0 = bajo el nudo, 1 = punta de la cola
+        const v = Math.random() * 2 - 1;
+        // Punta en V clásica de cinta navideña al final
+        if (u > 0.88 && Math.abs(v) < (u - 0.88) / 0.12 * 0.7) continue;
+
+        const reach = (14 + u * 86) * s;
+        const wave = Math.sin(u * Math.PI * 1.65) * 11 * s * cfg.curveSign;
+        const widthHere = (4.5 + u * 6.5) * s;
+        // Sube un poco al salir del nudo, descansa sobre la tapa y cae levemente al borde
+        let dropY = lidTopY - 3.5 * s - Math.sin(u * Math.PI) * 5.5 * s;
+        if (u > 0.76) {
+          const drape = (u - 0.76) / 0.24;
+          dropY += drape * drape * 22 * s;
+        }
+
+        const lx = reach;
+        const lz = wave + v * widthHere;
+        const wx = lx * cosT - lz * sinT;
+        const wz = lz * cosT + lx * sinT;
+
+        const isTrim = Math.abs(v) > 0.76;
+        const isGlint = isTrim && Math.random() < 0.08;
+        const color = isGlint ? pick(pal.glint) : isTrim ? pick(pal.ribbonTrim) : pick(pal.ribbon);
+        pushGiftParticle(makeGiftParticle(wx, dropY, wz, color, isTrim ? 2.4 : 2.25, 'bow', true, isGlint, -1, 0.56 + u * 0.15, s));
+      }
+    }
+
+    // Nudo central almohadillado dorado (160 partículas)
+    for (let i = 0; i < 160; i++) {
+      const theta = Math.random() * Math.PI * 2;
+      const phi = Math.acos(2 * Math.random() - 1);
+      const isShell = Math.random() < 0.78;
+      const r = isShell ? 0.82 + Math.random() * 0.2 : Math.cbrt(Math.random()) * 0.75;
+      const nx = Math.sin(phi) * Math.cos(theta) * 13.5 * s * r;
+      const ny = lidTopY - 8 * s + Math.cos(phi) * 9.5 * s * r;
+      const nz = Math.sin(phi) * Math.sin(theta) * 11.5 * s * r;
+      const isHighlight = isShell && Math.cos(phi) < -0.35;
+      const isGlint = isHighlight && Math.random() < 0.28;
+      const color = isGlint ? '#ffffff' : isHighlight ? pick(pal.ribbonTrim) : isShell ? pick(pal.ribbon) : pick(pal.ribbonDeep);
+      pushGiftParticle(makeGiftParticle(nx, ny, nz, color, isHighlight ? 2.85 : 2.55, 'knot', true, isGlint, -1, 0.62, s));
+    }
+
+    // 4. ESTRELLA 3D SORPRESA DENTRO DEL REGALO (emerge girando al abrir la tapa: 240 partículas)
+    const starVertices = [];
+    const starOuter = 36 * s;
+    const starInner = 15 * s;
+    for (let i = 0; i < 10; i++) {
+      const ang = -Math.PI / 2 + (i * Math.PI) / 5;
+      const rad = i % 2 === 0 ? starOuter : starInner;
+      starVertices.push({ x: Math.cos(ang) * rad, y: Math.sin(ang) * rad });
+    }
+    for (let i = 0; i < 240; i++) {
+      const seg = i % 10;
+      const v1 = starVertices[seg];
+      const v2 = starVertices[(seg + 1) % 10];
+      const mix = Math.random();
+      const isEdge = i >= 140;
+      const r = isEdge ? 1 : Math.pow(Math.random(), 0.72);
+      const sx = (v1.x + (v2.x - v1.x) * mix) * r;
+      const sy = (v1.y + (v2.y - v1.y) * mix) * r;
+      const sz = isEdge ? (Math.random() - 0.5) * 4 * s : (1 - r) * 12 * s * (Math.random() < 0.5 ? 1 : -1);
+      const color = isEdge ? '#ffffff' : pick(pal.star);
+      pushGiftParticle(makeGiftParticle(sx, sy, sz, color, isEdge ? 2.3 : 2.0, 'star', false, true, -1, 0, s));
+    }
+
+    // 5. ANILLOS DE SUELO ONDULANTES (340 partículas)
+    const groundCount = 340;
+    for (let i = 0; i < groundCount; i++) {
+      const ring = i % 4;
+      const radius = (86 + ring * 36 + Math.random() * 8) * s;
+      const angle = (i / groundCount) * Math.PI * 2 * 5;
+      const color = pal.ground[i % pal.ground.length];
+      pushGiftParticle(
+        makeGiftParticle(Math.cos(angle) * radius, boxBotY + 34 * s, Math.sin(angle) * radius, color, 2.2, 'ground', false, false, -1, 0, s)
+      );
+    }
+
+    // 6. CHISPAS MÁGICAS ORBITANDO / FUENTE AL ABRIR LA TAPA (240 partículas)
+    const magicCount = 240;
+    for (let i = 0; i < magicCount; i++) {
+      const t = i / magicCount;
+      const angle = t * Math.PI * 7;
+      const radius = (130 + Math.sin(t * Math.PI) * 44) * s;
+      const my = boxBotY + 18 * s - t * 340 * s;
+      const color = pal.magic[i % pal.magic.length];
+      pushGiftParticle(
+        makeGiftParticle(Math.cos(angle) * radius, my, Math.sin(angle) * radius, color, 2.15, 'magic', false, true, -1, 0.15, s)
+      );
+    }
+
+    // Pre-dimensionar buffers reutilizables (0 allocations durante animación)
+    giftBackList = new Array(giftParticles.length);
+    giftInteriorList = new Array(giftParticles.length);
+    giftFrontList = new Array(giftParticles.length);
+    giftTopList = new Array(giftParticles.length);
+
+    // Morph fluido desde la escena anterior (Reno o Árbol/Feliz Navidad) o formación cinematográfica
+    if (sourceSnapshot && sourceSnapshot.length > 0) {
+      sourceSnapshot.sort((a, b) => a.y - b.y);
+      const srcLen = sourceSnapshot.length;
+      const dstLen = giftParticles.length;
+      for (let i = 0; i < dstLen; i++) {
+        const pt = giftParticles[i];
+        if (pt.tag === 'star') continue;
+        const src = sourceSnapshot[(i * srcLen) / dstLen | 0];
+        pt.dx = src.x - pt.ox;
+        pt.dy = src.y - pt.oy;
+        pt.dz = src.z - pt.oz;
+        pt.vx = (Math.random() - 0.5) * 3.2;
+        pt.vy = (Math.random() - 0.5) * 3.2;
+        pt.vz = (Math.random() - 0.5) * 3.2;
+      }
+      giftProgress = 1.45;
+    } else if (replayFormation) {
+      giftProgress = 0;
+    } else {
+      giftProgress = 1.45;
+    }
+
+    if (activeScene === 'gift') {
+      statParticles.textContent = giftParticles.length.toLocaleString('es-ES');
+      updateGiftOpenUI();
+    }
+  }
+
+  function snapshotLiveGiftParticles(withSprites = false) {
+    if (!giftParticles.length) return null;
+    const snap = [];
+    for (let i = 0; i < giftParticles.length; i++) {
+      const p = giftParticles[i];
+      if (p.tag === 'star' && giftOpenBlend < 0.1) continue;
+      if (withSprites) {
+        snap.push({
+          x: p.wx,
+          y: p.wy,
+          z: p.wz,
+          sprite: getSprite(p.color, p.isGlint),
+          size: p.baseSize * 2.05,
+        });
+      } else {
+        snap.push({ x: p.wx, y: p.wy, z: p.wz });
+      }
+    }
+    return snap;
+  }
+
+  function renderGiftFrame(now) {
+    const dt = Math.min(0.05, Math.max(0.001, (now - giftLastPerfNow) / 1000));
+    giftLastPerfNow = now;
+
+    giftFrameCount++;
+    if (now - giftFpsTimer >= 500) {
+      statFps.textContent = `${Math.round((giftFrameCount * 1000) / (now - giftFpsTimer))}`;
+      giftFrameCount = 0;
+      giftFpsTimer = now;
+    }
+
+    const pal = GIFT_THEMES[currentTheme] || GIFT_THEMES.classic;
+    const renoPal = THEMES[currentTheme] || THEMES.classic;
+
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = pal.bg;
+    ctx.fillRect(0, 0, width, height);
+
+    const speedMult = (turboMode ? 2.0 : 1.0) + bassEnergy * 0.35;
+    giftTime += dt * 1.45 * speedMult;
+
+    if (giftProgress < 1.45) {
+      const prevProg = giftProgress;
+      giftProgress = Math.min(1.45, giftProgress + dt * 0.92);
+      if (prevProg < 1.32 && giftProgress >= 1.32) {
+        updateGiftOpenUI();
+      }
+    }
+
+    const targetOpen = giftIsOpen ? 1 : 0;
+    giftOpenBlend += (targetOpen - giftOpenBlend) * Math.min(1, dt * 4.8);
+
+    if (!camera.dragging) {
+      camera.rotY += camera.velY;
+      camera.rotX += camera.velX;
+      camera.velY *= 0.92;
+      camera.velX *= 0.92;
+      if (autoRotate && Math.abs(camera.velY) < 0.002) {
+        camera.rotY += 0.007 * speedMult;
+      }
+    }
+    camera.rotX = clamp(camera.rotX, -0.65, 0.65);
+    camera.zoom += (camera.targetZoom - camera.zoom) * 0.1;
+
+    let shakeX = 0;
+    let shakeY = 0;
+    if (camera.shake > 0.1) {
+      shakeX = (Math.random() - 0.5) * camera.shake;
+      shakeY = (Math.random() - 0.5) * camera.shake;
+      camera.shake *= 0.86;
+    }
+
+    // Trig precalculada UNA SOLA VEZ por frame (cámara + bisagra rígida de tapa + giro estrella)
+    const cosY = Math.cos(camera.rotY);
+    const sinY = Math.sin(camera.rotY);
+    const cosX = Math.cos(camera.rotX);
+    const sinX = Math.sin(camera.rotX);
+
+    const openEase = easeInOutCubic(clamp(giftOpenBlend, 0, 1));
+    const lidAngle = openEase * 0.86;
+    const cosL = Math.cos(lidAngle);
+    const sinL = Math.sin(lidAngle);
+    const lidLift = openEase * 14 * giftUnitScale;
+    const hingeY = giftLidBotY;
+    const hingeZ = giftLidHalf; // Bisagra trasera (+Z) -> el frente (-Z) se abre hacia arriba (-Y)
+
+    const starSpin = giftTime * 1.35;
+    const cosStar = Math.cos(starSpin);
+    const sinStar = Math.sin(starSpin);
+    const starScale = 0.25 + openEase * 0.88;
+    const starCenterY = giftBoxTopY + 34 * giftUnitScale - openEase * 148 * giftUnitScale + Math.sin(giftTime * 2.6) * 5 * giftUnitScale;
+
+    // Iluminación direccional 3D real sobre las 12 caras (0 costuras a mitad de cara)
+    const lightX = -0.42;
+    const lightY = -0.62;
+    const lightZ = -0.66;
+    for (let f = 0; f < 12; f++) {
+      const baseN = GIFT_BASE_NORMALS[f % 6];
+      let nx = baseN[0];
+      let ny = baseN[1];
+      let nz = baseN[2];
+      if (f >= 6 && openEase > 0.002) {
+        const rny = ny * cosL + nz * sinL;
+        const rnz = -ny * sinL + nz * cosL;
+        ny = rny;
+        nz = rnz;
+      }
+      const nx1 = nx * cosY - nz * sinY;
+      const nz1 = nz * cosY + nx * sinY;
+      const ny2 = ny * cosX - nz1 * sinX;
+      const nz2 = nz1 * cosX + ny * sinX;
+
+      giftFaceFront[f] = nz2 < 0.14 ? 1 : 0;
+      const diffuse = Math.max(0, nx1 * lightX + ny2 * lightY + nz2 * lightZ);
+      giftFaceShade[f] = clamp(0.56 + diffuse * 0.48, 0.54, 1.0);
+    }
+
+    const fov = 630 * (camera.zoom + bassEnergy * 0.028);
+    const centerX = width * 0.5 + shakeX;
+    const centerY = height * 0.5 + 8 * giftUnitScale + shakeY;
+    const floatY = Math.sin(giftTime * 1.4) * (turboMode ? 7.0 : 4.0) * giftUnitScale;
+    const beatScale = 1 + bassEnergy * 0.045;
+
+    // 1. Nieve continua
+    if (snowEnabled) {
+      ctx.fillStyle = renoPal.snow;
+      for (let i = 0; i < renoSnowParticles.length; i++) {
+        const sf = renoSnowParticles[i];
+        sf.y += sf.vy * (turboMode ? 3.2 : 1.0);
+        sf.x += sf.vx + Math.sin(giftTime + sf.phase) * 0.35;
+        if (sf.y > height) {
+          sf.y = -4;
+          sf.x = Math.random() * width;
+        }
+        if (sf.x < 0) sf.x = width;
+        else if (sf.x > width) sf.x = 0;
+        ctx.fillRect(sf.x, sf.y, sf.size, sf.size);
+      }
+    }
+
+    // 2. Proyección 3D + clasificación en capas sin sort (O(N), 0 allocations)
+    const canMouse = mouse.active && !camera.dragging;
+    const isForming = giftProgress < 1.45;
+    let backCount = 0;
+    let interiorCount = 0;
+    let frontCount = 0;
+    let topCount = 0;
+
+    for (let i = 0; i < giftParticles.length; i++) {
+      const pt = giftParticles[i];
+
+      if (pt.tag === 'star' && openEase < 0.04) {
+        pt.visible = false;
+        continue;
+      }
+
+      let ax = pt.ox;
+      let ay = pt.oy;
+      let az = pt.oz;
+      let alpha = 0.96;
+
+      if (pt.tag === 'ground') {
+        ay += Math.sin(pt.ox * 0.05 - giftTime * 2.1) * (2.5 + bassEnergy * 5.0);
+        alpha = 0.72;
+      } else if (pt.tag === 'magic') {
+        if (openEase > 0.04) {
+          const cycle = (giftTime * pt.burstSpeed * 0.38 + pt.phase) % 1;
+          const spreadR = (12 + cycle * 92) * giftUnitScale;
+          const ang = pt.orbitAngle + giftTime * 1.1;
+          const fX = Math.cos(ang) * spreadR;
+          const fZ = Math.sin(ang) * spreadR;
+          const fY = giftBoxTopY + 12 * giftUnitScale - cycle * 245 * giftUnitScale;
+
+          pt.orbitAngle += pt.orbitSpeed * 1.45;
+          const oX = Math.cos(pt.orbitAngle) * pt.orbitRadius;
+          const oZ = Math.sin(pt.orbitAngle) * pt.orbitRadius;
+          const oY = pt.oy + Math.sin(giftTime * 1.5 + pt.phase) * 16;
+
+          ax = oX + (fX - oX) * openEase;
+          ay = oY + (fY - oY) * openEase;
+          az = oZ + (fZ - oZ) * openEase;
+          alpha = (0.45 + 0.55 * (1 - cycle * 0.75));
+        } else {
+          pt.orbitAngle += pt.orbitSpeed * (turboMode ? 2.1 : 1 + bassEnergy * 0.8);
+          ax = Math.cos(pt.orbitAngle) * pt.orbitRadius;
+          az = Math.sin(pt.orbitAngle) * pt.orbitRadius;
+          ay = pt.oy + Math.sin(giftTime * 1.5 + pt.phase) * 16;
+          alpha = 0.75;
+        }
+      } else if (pt.tag === 'star') {
+        // Estrella 3D sorpresa girando y levitando fuera de la caja
+        const sx = pt.ox * starScale;
+        const sy = pt.oy * starScale;
+        const sz = pt.oz * starScale;
+        ax = sx * cosStar - sz * sinStar;
+        az = sz * cosStar + sx * sinStar;
+        ay = starCenterY + sy + floatY;
+        alpha = clamp(openEase * 1.25, 0, 1);
+      } else {
+        if (isForming) {
+          const localP = clamp((giftProgress - pt.formDelay) / 0.65, 0, 1);
+          if (localP <= 0.005) {
+            pt.visible = false;
+            continue;
+          }
+          const u = easeOutCubic(localP);
+          const swirl = (1 - u) * 0.85 * pt.swirlDir;
+          const cS = Math.cos(swirl);
+          const sS = Math.sin(swirl);
+          const bx = pt.ix + (ax - pt.ix) * u;
+          const bz = pt.iz + (az - pt.iz) * u;
+          ax = bx * cS - bz * sS;
+          az = bz * cS + bx * sS;
+          ay = pt.iy + (ay - pt.iy) * u;
+          alpha = u;
+        }
+
+        if (pt.isLid && openEase > 0.002) {
+          // Rotación rígida exacta sobre la bisagra trasera (+Z) -> el frente (-Z) sube (-Y)
+          const ry = ay - hingeY;
+          const rz = az - hingeZ;
+          ay = hingeY + (ry * cosL + rz * sinL) - lidLift;
+          az = hingeZ + (-ry * sinL + rz * cosL);
+        }
+
+        ax *= beatScale;
+        ay = ay * beatScale + floatY + Math.cos(giftTime * 1.8 + pt.phase) * 0.25;
+        az *= beatScale;
+      }
+
+      if (pt.dx !== 0 || pt.dy !== 0 || pt.dz !== 0 || pt.vx !== 0 || pt.vy !== 0 || pt.vz !== 0) {
+        pt.vx = (pt.vx - pt.dx * 0.075) * 0.83;
+        pt.vy = (pt.vy - pt.dy * 0.075) * 0.83;
+        pt.vz = (pt.vz - pt.dz * 0.075) * 0.83;
+        pt.dx += pt.vx;
+        pt.dy += pt.vy;
+        pt.dz += pt.vz;
+        if (Math.abs(pt.dx) < 0.015 && Math.abs(pt.vx) < 0.015) {
+          pt.dx = 0;
+          pt.vx = 0;
+        }
+        if (Math.abs(pt.dy) < 0.015 && Math.abs(pt.vy) < 0.015) {
+          pt.dy = 0;
+          pt.vy = 0;
+        }
+        if (Math.abs(pt.dz) < 0.015 && Math.abs(pt.vz) < 0.015) {
+          pt.dz = 0;
+          pt.vz = 0;
+        }
+      }
+
+      const px = ax + pt.dx;
+      const py = ay + pt.dy;
+      const pz = az + pt.dz;
+      pt.wx = px;
+      pt.wy = py;
+      pt.wz = pz;
+
+      const x1 = px * cosY - pz * sinY;
+      const z1 = pz * cosY + px * sinY;
+      const y2 = py * cosX - z1 * sinX;
+      const z2 = z1 * cosX + py * sinX;
+
+      pt.rz = z2;
+      const depth = fov + z2;
+      if (depth <= 25) {
+        pt.visible = false;
+        continue;
+      }
+
+      const sc = fov / depth;
+      pt.sx = centerX + x1 * sc;
+      pt.sy = centerY + y2 * sc;
+      pt.drawSz = pt.size * sc;
+      pt.visible = true;
+
+      if (canMouse) {
+        const mdx = pt.sx - mouse.x;
+        const mdy = pt.sy - mouse.y;
+        const dSq = mdx * mdx + mdy * mdy;
+        if (dSq < mouseRadiusSq && dSq > 1) {
+          const dist = Math.sqrt(dSq);
+          const f = ((mouse.radius - dist) * invMouseRadius) * (attractMode ? -5.5 : 7.5) / dist;
+          pt.vx += mdx * f;
+          pt.vy += mdy * f;
+        }
+      }
+
+      // Asignación a capa y sombreado 3D real por normal de cara
+      if (pt.tag === 'star') {
+        pt.alpha = alpha;
+        if (py < giftBoxTopY + floatY) {
+          giftTopList[topCount++] = pt;
+        } else {
+          giftInteriorList[interiorCount++] = pt;
+        }
+      } else if (pt.tag === 'lining') {
+        pt.alpha = alpha * (0.18 + openEase * 0.62);
+        giftInteriorList[interiorCount++] = pt;
+      } else if (pt.faceId >= 0) {
+        if (giftFaceFront[pt.faceId]) {
+          pt.alpha = alpha * giftFaceShade[pt.faceId];
+          giftFrontList[frontCount++] = pt;
+        } else {
+          pt.alpha = alpha * 0.22;
+          giftBackList[backCount++] = pt;
+        }
+      } else if (pt.tag === 'bow' || pt.tag === 'knot') {
+        const bowShade = clamp(0.76 + (-z2 / (260 * giftUnitScale)) * 0.24, 0.54, 1.0);
+        pt.alpha = alpha * bowShade;
+        // Si la parte superior de la tapa mira a cámara, el lazo siempre queda sobre ella; si la tapa bascula hacia atrás, pasa detrás
+        if (giftFaceFront[10]) {
+          giftTopList[topCount++] = pt;
+        } else {
+          pt.alpha *= 0.65;
+          giftBackList[backCount++] = pt;
+        }
+      } else if (pt.tag === 'edge') {
+        pt.alpha = alpha * (z2 < 25 * giftUnitScale ? 0.92 : 0.28);
+        if (z2 < 25 * giftUnitScale) giftFrontList[frontCount++] = pt;
+        else giftBackList[backCount++] = pt;
+      } else {
+        // ground & magic
+        const depthA = clamp(0.75 + (-z2 / (320 * giftUnitScale)) * 0.25, 0.35, 1.0);
+        pt.alpha = alpha * depthA;
+        if (z2 > 10) giftBackList[backCount++] = pt;
+        else giftTopList[topCount++] = pt;
+      }
+    }
+
+    // 3. Dibujado en capas ordenadas con sprites circulares nítidos (0 sort, 0 arc)
+    // Capa A: caras traseras tenues + suelo lejano
+    for (let i = 0; i < backCount; i++) {
+      const pt = giftBackList[i];
+      const halfSz = pt.drawSz * 0.5;
+      ctx.globalAlpha = pt.alpha;
+      ctx.drawImage(pt.sprite, pt.sx - halfSz, pt.sy - halfSz, pt.drawSz, pt.drawSz);
+    }
+
+    // Capa B: interior cálido y estrella cuando aún está saliendo desde dentro de la caja
+    for (let i = 0; i < interiorCount; i++) {
+      const pt = giftInteriorList[i];
+      const halfSz = pt.drawSz * 0.5;
+      ctx.globalAlpha = pt.alpha;
+      ctx.drawImage(pt.sprite, pt.sx - halfSz, pt.sy - halfSz, pt.drawSz, pt.drawSz);
+    }
+
+    // Capa C: caras frontales iluminadas en 3D + cintas satinadas en relieve
+    for (let i = 0; i < frontCount; i++) {
+      const pt = giftFrontList[i];
+      const halfSz = pt.drawSz * 0.5;
+      ctx.globalAlpha = pt.alpha;
+      ctx.drawImage(pt.sprite, pt.sx - halfSz, pt.sy - halfSz, pt.drawSz, pt.drawSz);
+    }
+
+    // Capa D: lazo escultórico 3D, nudo dorado, estrella levitando y chispas cercanas
+    for (let i = 0; i < topCount; i++) {
+      const pt = giftTopList[i];
+      const halfSz = pt.drawSz * 0.5;
+      ctx.globalAlpha = pt.alpha;
+      ctx.drawImage(pt.sprite, pt.sx - halfSz, pt.sy - halfSz, pt.drawSz, pt.drawSz);
+    }
+
+    // 4. Pasada aditiva sutil para destellos de seda/oro, halo del nudo y resplandor de la estrella sorpresa
+    ctx.globalCompositeOperation = 'lighter';
+    const flareSprite = getFlareSprite(pal.flare);
+    const formAlpha = clamp(giftProgress / 1.25, 0, 1);
+
+    for (let i = 0; i < giftGlintParticles.length; i++) {
+      const pt = giftGlintParticles[i];
+      if (!pt.visible || pt.rz > 35 * giftUnitScale) continue;
+      if (pt.tag === 'star' && openEase < 0.08) continue;
+      const pulse = 0.28 + 0.58 * Math.sin(giftTime * 3.3 + pt.phase);
+      if (pulse <= 0.16) continue;
+      const r = pt.drawSz * 1.15;
+      ctx.globalAlpha = pulse * 0.45 * pt.alpha;
+      ctx.drawImage(flareSprite, pt.sx - r, pt.sy - r, r * 2, r * 2);
+    }
+
+    // Halo óptico en el nudo dorado (sigue exactamente la bisagra de la tapa)
+    let knotY = giftLidTopY - 8 * giftUnitScale;
+    let knotZ = 0;
+    if (openEase > 0.002) {
+      const ry = knotY - hingeY;
+      const rz = knotZ - hingeZ;
+      knotY = hingeY + (ry * cosL + rz * sinL) - lidLift;
+      knotZ = hingeZ + (-ry * sinL + rz * cosL);
+    }
+    const knotFlareR = (46 + Math.sin(giftTime * 2.8) * 8 + bassEnergy * 18) * giftUnitScale;
+    draw3DFlareSprite(
+      0,
+      knotY * beatScale + floatY,
+      knotZ * beatScale,
+      knotFlareR,
+      flareSprite,
+      0.56 * formAlpha,
+      cosY,
+      sinY,
+      cosX,
+      sinX,
+      fov,
+      centerX,
+      centerY
+    );
+
+    // Resplandor mágico interior + halo de la estrella sorpresa al abrir la caja
+    if (openEase > 0.04) {
+      const boxGlowR = (88 + Math.sin(giftTime * 3.8) * 12 + bassEnergy * 22) * giftUnitScale * openEase;
+      draw3DFlareSprite(
+        0,
+        (giftBoxTopY + 12 * giftUnitScale) * beatScale + floatY,
+        0,
+        boxGlowR,
+        flareSprite,
+        0.58 * openEase,
+        cosY,
+        sinY,
+        cosX,
+        sinX,
+        fov,
+        centerX,
+        centerY
+      );
+
+      const starFlareR = (66 + Math.sin(giftTime * 4.4) * 12 + bassEnergy * 20) * giftUnitScale * openEase;
+      draw3DFlareSprite(
+        0,
+        starCenterY + floatY,
+        0,
+        starFlareR,
+        flareSprite,
+        0.78 * openEase,
+        cosY,
+        sinY,
+        cosX,
+        sinX,
+        fov,
+        centerX,
+        centerY
+      );
+    }
+
+    if (shockwaves.length > 0) {
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = 1;
+      drawShockwaves(renoPal);
+    }
+  }
+
   function setActiveScene(sceneName) {
-    if (sceneName !== 'reindeer' && sceneName !== 'navidad') return;
+    if (sceneName !== 'reindeer' && sceneName !== 'gift' && sceneName !== 'navidad') return;
     const prevScene = activeScene;
+    if (prevScene === sceneName && sceneBuiltOnce && sceneName !== 'gift') return;
     activeScene = sceneName;
 
     sceneButtons.forEach((btn) => {
@@ -2908,23 +4164,69 @@ requestAnimationFrame(animate);
 
     if (phaseTrackerEl) phaseTrackerEl.classList.toggle('is-hidden', sceneName !== 'navidad');
     if (treeControlsEl) treeControlsEl.classList.toggle('is-hidden', sceneName !== 'navidad');
-    if (reindeerControlsEl) reindeerControlsEl.classList.toggle('is-hidden', sceneName === 'navidad');
+    if (reindeerControlsEl) reindeerControlsEl.classList.toggle('is-hidden', sceneName !== 'reindeer');
+    if (giftControlsEl) giftControlsEl.classList.toggle('is-hidden', sceneName !== 'gift');
+    if (giftNextControlsEl) giftNextControlsEl.classList.toggle('is-hidden', sceneName !== 'gift');
     if (btnTurbo) btnTurbo.classList.toggle('is-hidden', sceneName === 'navidad');
 
-    if (sceneName === 'navidad') {
-      const reindeerSnapshot = prevScene === 'reindeer' ? snapshotLiveReindeerParticles() : null;
+    if (sceneName === 'gift') {
+      const srcSnapshot =
+        prevScene === 'reindeer'
+          ? snapshotLiveReindeerParticles()
+          : prevScene === 'navidad'
+            ? snapshotLiveNavidadPositions()
+            : null;
+
+      if (brandTitleTextEl) brandTitleTextEl.textContent = 'REGALO';
+      if (brandBadgeEl) brandBadgeEl.textContent = 'PRO 3D';
+      if (badge67) badge67.classList.remove('visible');
+      if (hintEl) {
+        hintEl.innerHTML =
+          '<kbd>G</kbd> Abrir Regalo · <kbd>ESPACIO</kbd> Turbo · Arrastra 360° · Rueda Zoom · Doble clic: Onda';
+      }
+
+      const gPal = GIFT_THEMES[currentTheme] || GIFT_THEMES.classic;
+      ambientGlow.style.background = gPal.glowCss;
+
+      if (!srcSnapshot) {
+        camera.rotY = 0.58;
+        camera.rotX = 0.27;
+        camera.velY = 0;
+        camera.velX = 0;
+      } else {
+        // Impulso suave de inclinación hacia vista 3/4 para lucir la tapa y el lazo 3D sin salto
+        camera.velY = 0;
+        camera.velX = (0.27 - camera.rotX) * 0.085;
+      }
+      camera.targetZoom = 1.02;
+      alignActive = false;
+      giftIsOpen = false;
+      giftOpenBlend = 0;
+      giftLastPerfNow = performance.now();
+      giftFpsTimer = performance.now();
+      giftFrameCount = 0;
+
+      buildGiftScene(srcSnapshot, !srcSnapshot);
+    } else if (sceneName === 'navidad') {
+      morphOriginScene = prevScene;
+      const srcSnapshot =
+        prevScene === 'reindeer'
+          ? snapshotLiveReindeerParticles()
+          : prevScene === 'gift'
+            ? snapshotLiveGiftParticles(true)
+            : null;
 
       if (brandTitleTextEl) brandTitleTextEl.textContent = 'NAVIDAD';
-      if (brandBadgeEl) brandBadgeEl.textContent = 'TRANSICIÓN 3D';
+      if (brandBadgeEl) brandBadgeEl.textContent = 'ÁRBOL 8 NIVELES';
       if (badge67) badge67.classList.remove('visible');
       if (hintEl) {
         hintEl.innerHTML =
           '<kbd>ESPACIO</kbd> o "Transformar" · Arrastra 360° · Rueda Zoom · Doble clic: Onda';
       }
 
-      // Mantener cámara y fase temporal exactas del reno para transición sin ningún salto de píxel
-      if (reindeerSnapshot) {
-        navTime = time;
+      // Mantener cámara y fase temporal exactas para transición sin salto de píxel
+      if (srcSnapshot) {
+        navTime = prevScene === 'gift' ? giftTime : time;
       } else {
         camera.rotY = -0.35;
         camera.rotX = 0.12;
@@ -2941,10 +4243,15 @@ requestAnimationFrame(animate);
       autoPlayPending = true;
       autoPlayTimer = 0;
 
-      // Construcción síncrona inmediata: cero frames en negro entre el reno y el árbol
-      buildNavidadScene(false, reindeerSnapshot);
+      // Construcción síncrona inmediata: cero frames en negro
+      buildNavidadScene(false, srcSnapshot);
     } else {
-      const navidadSnapshot = prevScene === 'navidad' ? snapshotLiveNavidadPositions() : null;
+      const prevSnapshot =
+        prevScene === 'navidad'
+          ? snapshotLiveNavidadPositions()
+          : prevScene === 'gift'
+            ? snapshotLiveGiftParticles(false)
+            : null;
 
       if (brandTitleTextEl) brandTitleTextEl.textContent = ORIGINAL_BRAND_TITLE;
       if (brandBadgeEl) brandBadgeEl.textContent = ORIGINAL_BRAND_BADGE;
@@ -2954,7 +4261,7 @@ requestAnimationFrame(animate);
       const pal = THEMES[currentTheme];
       ambientGlow.style.background = pal.glowCss;
 
-      if (!navidadSnapshot) {
+      if (!prevSnapshot) {
         camera.rotY = -0.55;
         camera.rotX = 0.12;
       }
@@ -2967,13 +4274,13 @@ requestAnimationFrame(animate);
       updateMusicUI(isMusicPlaying());
 
       // Morph fluido de vuelta al reno aprovechando la física dx/dy/dz existente de Particle3D
-      if (navidadSnapshot && navidadSnapshot.length > 0 && particles.length > 0) {
-        navidadSnapshot.sort((a, b) => a.y - b.y);
-        const srcLen = navidadSnapshot.length;
+      if (prevSnapshot && prevSnapshot.length > 0 && particles.length > 0) {
+        prevSnapshot.sort((a, b) => a.y - b.y);
+        const srcLen = prevSnapshot.length;
         const dstLen = particles.length;
         for (let i = 0; i < dstLen; i++) {
           const pt = particles[i];
-          const src = navidadSnapshot[(i * srcLen) / dstLen | 0];
+          const src = prevSnapshot[(i * srcLen) / dstLen | 0];
           pt.dx = src.x - pt.ox;
           pt.dy = src.y - pt.oy;
           pt.dz = src.z - pt.oz;
@@ -2990,8 +4297,18 @@ requestAnimationFrame(animate);
     btn.addEventListener('click', () => setActiveScene(btn.dataset.scene));
   });
 
-  if (btnNextScene) btnNextScene.addEventListener('click', () => setActiveScene('navidad'));
-  if (btnPrevScene) btnPrevScene.addEventListener('click', () => setActiveScene('reindeer'));
+  if (btnNextScene) btnNextScene.addEventListener('click', () => setActiveScene('gift'));
+  if (btnGiftPrev) btnGiftPrev.addEventListener('click', () => setActiveScene('reindeer'));
+  if (btnGiftNext) btnGiftNext.addEventListener('click', () => setActiveScene('navidad'));
+  if (btnGiftOpen) btnGiftOpen.addEventListener('click', toggleGiftOpen);
+  if (btnGiftReplay) {
+    btnGiftReplay.addEventListener('click', () => {
+      giftIsOpen = false;
+      giftOpenBlend = 0;
+      buildGiftScene(null, true);
+    });
+  }
+  if (btnPrevScene) btnPrevScene.addEventListener('click', () => setActiveScene('gift'));
   if (btnTransform) btnTransform.addEventListener('click', startTransition);
   if (btnReplay) btnReplay.addEventListener('click', () => resetToTree(true));
 
@@ -3025,16 +4342,41 @@ requestAnimationFrame(animate);
       if (scenePhase === 'tree' || scenePhase === 'title') {
         startTransition();
       }
+    } else if (activeScene === 'gift' && !e.repeat) {
+      if (e.code === 'Space') {
+        e.preventDefault();
+        toggleTurbo();
+        syncNavidadStateLabel();
+      } else if (e.code === 'KeyG') {
+        e.preventDefault();
+        toggleGiftOpen();
+      }
     }
   });
 
-  // Hooks internos usados por los 5 guardas de 1 línea en script.js
+  // Hooks internos usados por los guardas de script.js (soporta Regalo 3D y Árbol -> Feliz Navidad)
   let navResizeTimer = null;
   global.NavidadTransition = {
-    isActive: () => activeScene === 'navidad',
-    renderFrame,
+    isActive: () => activeScene === 'navidad' || activeScene === 'gift',
+    renderFrame(now) {
+      if (activeScene === 'gift') {
+        renderGiftFrame(now);
+      } else {
+        renderFrame(now);
+      }
+    },
     syncStateLabel: syncNavidadStateLabel,
     scatter() {
+      if (activeScene === 'gift') {
+        for (let i = 0; i < giftParticles.length; i++) {
+          const pt = giftParticles[i];
+          const force = (pt.tag === 'ground' ? 8 : 16) + Math.random() * 20;
+          pt.vx += (Math.random() - 0.5) * force * 2;
+          pt.vy += (Math.random() - 0.5) * force * 2;
+          pt.vz += (Math.random() - 0.5) * force * 2;
+        }
+        return;
+      }
       if (scenePhase !== 'title') {
         for (let i = 0; i < treeParticles.length; i++) {
           const pt = treeParticles[i];
@@ -3059,11 +4401,25 @@ requestAnimationFrame(animate);
       }
     },
     applyTheme() {
+      if (activeScene === 'gift') {
+        const gPal = GIFT_THEMES[currentTheme] || GIFT_THEMES.classic;
+        ambientGlow.style.background = gPal.glowCss;
+        buildGiftScene(null, false);
+        return;
+      }
       const pal = NAVIDAD_THEMES[currentTheme] || NAVIDAD_THEMES.classic;
       ambientGlow.style.background = scenePhase === 'title' ? pal.titleGlowCss : pal.glowCss;
       buildNavidadScene(true, null);
     },
     resetCamera() {
+      if (activeScene === 'gift') {
+        camera.rotY = 0.58;
+        camera.rotX = 0.27;
+        camera.velY = 0;
+        camera.velX = 0;
+        camera.targetZoom = 1.02;
+        return;
+      }
       alignActive = false;
       alignTargetY = 0;
       camera.rotY = scenePhase === 'title' ? 0 : -0.35;
@@ -3075,12 +4431,13 @@ requestAnimationFrame(animate);
     onResize() {
       clearTimeout(navResizeTimer);
       navResizeTimer = setTimeout(() => {
-        if (activeScene === 'navidad') buildNavidadScene(true, null);
+        if (activeScene === 'gift') buildGiftScene(null, false);
+        else if (activeScene === 'navidad') buildNavidadScene(true, null);
       }, 120);
     },
   };
 
-  // API pública para conectar el árbol de tu compañero y controlar la escena
+  // API pública para controlar las escenas
   global.FelizNavidadScene = {
     setTreeProvider(fn) {
       if (typeof fn === 'function') {
@@ -3091,7 +4448,8 @@ requestAnimationFrame(animate);
     setActiveScene,
     startTransition,
     resetToTree,
-    getPhase: () => scenePhase,
+    toggleGiftOpen,
+    getPhase: () => (activeScene === 'gift' ? (giftIsOpen ? 'gift-open' : 'gift') : scenePhase),
   };
 
   // Precargar la fuente tipográfica en segundo plano mientras se ve el reno
@@ -3099,9 +4457,11 @@ requestAnimationFrame(animate);
     document.fonts.load('800 124px "Cinzel"').catch(() => {});
   }
 
-  // Soporta abrir directamente index.html#navidad o index.html#arbol
+  // Soporta abrir directamente index.html#regalo, index.html#navidad o index.html#arbol
   const hash = (window.location.hash || '').toLowerCase();
-  if (hash === '#navidad' || hash === '#arbol' || DEFAULT_SCENE === 'navidad') {
+  if (hash === '#regalo' || hash === '#gift') {
+    setActiveScene('gift');
+  } else if (hash === '#navidad' || hash === '#arbol' || DEFAULT_SCENE === 'navidad') {
     const startNavidad = () => setActiveScene('navidad');
     if (document.fonts && document.fonts.ready) {
       Promise.race([document.fonts.ready, new Promise((res) => setTimeout(res, 700))]).then(startNavidad);
