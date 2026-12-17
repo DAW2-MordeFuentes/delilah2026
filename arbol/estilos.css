@@ -1,0 +1,155 @@
+:root {
+    --bg: #03090c;
+    --leaf-d: #062c16;
+    --leaf-m: #0f5a30;
+    --leaf-l: #26a65b;
+    --trunk: #5c351e;
+    --star: #ffd65c;
+    --snow: #e8f4ff;
+}
+
+* {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+
+html,
+body {
+    width: 100%;
+    height: 100%;
+    background-color: #010507;
+    font-family: 'JetBrains Mono', monospace;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    color: var(--snow);
+}
+
+.marco-escena {
+    position: relative;
+    width: min(94vw, calc(92vh * 1.25));
+    aspect-ratio: 5 / 4;
+    border-radius: 14px;
+    overflow: hidden;
+    background-color: var(--bg);
+    border: 1px solid rgba(232, 244, 255, 0.08);
+    box-shadow: 0 24px 70px rgba(0, 0, 0, 0.85);
+}
+
+#sky,
+#tree,
+#snow {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+}
+
+#sky {
+    z-index: 1;
+}
+
+#tree {
+    z-index: 2;
+}
+
+#snow {
+    z-index: 3;
+    pointer-events: none;
+}
+
+#msg {
+    position: absolute;
+    inset: 0;
+    z-index: 4;
+    pointer-events: none;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 8px;
+    padding-top: 14px;
+}
+
+.fila-msg {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    flex-wrap: nowrap;
+}
+
+.casilla-msg {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 36px;
+    border-radius: 5px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 32px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    transition: background-color 0.35s ease, color 0.35s ease, text-shadow 0.35s ease, border-color 0.35s ease;
+}
+
+.espacio-msg {
+    display: inline-block;
+    width: 22px;
+    height: 36px;
+}
+
+.bloque-apagado {
+    background-color: rgba(24, 40, 50, 0.55);
+    border: 1px solid rgba(232, 244, 255, 0.08);
+    color: transparent;
+}
+
+.letra-roja {
+    background-color: transparent;
+    border: 1px solid transparent;
+    color: #ff5c6a;
+    text-shadow: 0 0 10px rgba(255, 72, 88, 0.9), 0 0 20px rgba(255, 72, 88, 0.45);
+}
+
+.letra-verde {
+    background-color: transparent;
+    border: 1px solid transparent;
+    color: #3fe07f;
+    text-shadow: 0 0 10px rgba(38, 166, 91, 0.9), 0 0 20px rgba(63, 224, 127, 0.45);
+}
+
+.letra-dorada {
+    background-color: transparent;
+    border: 1px solid transparent;
+    color: var(--star);
+    text-shadow: 0 0 10px rgba(255, 214, 92, 0.95), 0 0 20px rgba(255, 214, 92, 0.5);
+}
+
+#hud {
+    position: absolute;
+    left: 18px;
+    bottom: 16px;
+    z-index: 5;
+    pointer-events: none;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    line-height: 1.45;
+    color: rgba(245, 224, 175, 0.78);
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+}
+
+noscript {
+    position: absolute;
+    inset: 0;
+    z-index: 10;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background-color: var(--bg);
+    color: var(--snow);
+    font-size: 14px;
+}
