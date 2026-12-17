@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Reno 3D · Edición Ultra HD</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="ambient-glow" id="ambient-glow"></div>
+  <div class="vignette"></div>
+  <canvas id="canvas"></canvas>
+
+  <!-- Barra superior minimalista -->
+  <header class="top-bar">
+    <div class="brand">
+      <span class="status-dot"></span>
+      <div>
+        <h1>RUDOLPH // ULTRA 3D</h1>
+        <p class="subtitle">Nube volumétrica de alta densidad</p>
+      </div>
+    </div>
+
+    <div class="navidad-topbar-center">
+      <div class="scene-switcher" role="tablist" aria-label="Escena 3D">
+        <button id="scene-btn-reindeer" class="scene-btn active" data-scene="reindeer" role="tab" aria-selected="true">Reno 3D</button>
+        <button id="scene-btn-navidad" class="scene-btn" data-scene="navidad" role="tab" aria-selected="false">Árbol → Feliz Navidad</button>
+      </div>
+
+      <div id="phase-tracker" class="phase-tracker is-hidden" aria-label="Fases de la animación">
+        <span class="phase-step active"><span class="step-dot"></span>Árbol</span>
+        <span class="phase-arrow">›</span>
+        <span class="phase-step"><span class="step-dot"></span>Desvanecer</span>
+        <span class="phase-arrow">›</span>
+        <span class="phase-step"><span class="step-dot"></span>Fusión</span>
+        <span class="phase-arrow">›</span>
+        <span class="phase-step"><span class="step-dot"></span>Feliz Navidad</span>
+      </div>
+    </div>
+
+    <div class="telemetry">
+      <span id="stat-particles">0 PTS</span>
+      <span class="divider">•</span>
+      <span id="stat-fps">60 FPS</span>
+    </div>
+  </header>
+
+  <!-- HUD inferior -->
+  <div class="hud">
+    <div class="hint">Arrastra para rotar 360° · Rueda para zoom · Doble clic para onda expansiva</div>
+
+    <div class="controls-wrapper">
+      <div class="controls">
+        <div id="tree-controls" class="tree-controls is-hidden">
+          <button id="btn-prev-scene" class="btn" title="Volver al Reno 3D">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M19 12H5M12 19l-7-7 7-7"/>
+            </svg>
+            <span>Reno</span>
+          </button>
+
+          <button id="btn-transform" class="btn primary-cta" title="Iniciar transformación (Espacio)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2L12 3z"/>
+            </svg>
+            <span id="transform-label">Transformar</span>
+          </button>
+
+          <button id="btn-replay" class="btn" title="Repetir secuencia completa desde el árbol">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <polygon points="5 3 19 12 5 21 5 3"/>
+            </svg>
+            <span>Repetir</span>
+          </button>
+
+          <span class="controls-divider" aria-hidden="true"></span>
+        </div>
+
+        <button id="btn-rotate" class="btn active" title="Rotación automática">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>
+          <span>Auto</span>
+        </button>
+
+        <button id="btn-scatter" class="btn" title="Onda expansiva">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+          <span>Dispersar</span>
+        </button>
+
+        <button id="btn-magnet" class="btn" title="Cambiar modo del cursor">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/></svg>
+          <span id="magnet-label">Repeler</span>
+        </button>
+
+        <button id="btn-snow" class="btn active" title="Ventisca y polvo estelar">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M2 12h20M4.93 4.93l14.14 14.14M19.07 4.93L4.93 19.07"/></svg>
+          <span>Nieve</span>
+        </button>
+
+        <button id="btn-pulse" class="btn active" title="Destellos y energía">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+          <span>Pulso</span>
+        </button>
+
+        <button id="btn-reset" class="btn" title="Centrar cámara">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+        </button>
+
+        <div id="reindeer-controls" class="tree-controls">
+          <span class="controls-divider" aria-hidden="true"></span>
+          <button id="btn-next-scene" class="btn primary-cta" title="Pasar al Árbol de Navidad">
+            <span>Siguiente</span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M5 12h14M12 5l7 7-7 7"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="theme-switcher" role="group" aria-label="Paleta de colores">
+        <button class="theme-dot active" data-theme="classic" style="--dot: #ff8c38;" title="Clásico Dorado"></button>
+        <button class="theme-dot" data-theme="aurora" style="--dot: #38f2ff;" title="Aurora Boreal"></button>
+        <button class="theme-dot" data-theme="cyber" style="--dot: #ff2e93;" title="Ciber-Neón"></button>
+      </div>
+    </div>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>
